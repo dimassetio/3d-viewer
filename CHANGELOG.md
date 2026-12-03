@@ -1,5 +1,13 @@
 # Perubahan
 
+## 1.4.1 — Audit setelah empat rilis
+
+- Reset warna memproses material objek terkait tanpa mengulang seluruh model, sehingga reset semua warna tidak lagi melakukan pemindaian kuadratik.
+- Pergeseran bidang section tidak memicu invalidasi shader bila konfigurasi shader tetap sama.
+- Tes integrasi loader asynchronous memverifikasi pembacaan file, penghentian worker saat batal, pencegahan hasil lama, dan pemuatan ulang setelah pembatalan.
+
+Validasi: TypeScript, 31 tes offline, dan build produksi. Verifikasi visual WebGL/browser masih menunggu izin origin lokal.
+
 ## 1.4.0 — Rilis 4
 
 - Mode perbandingan Model A/B, slot aktif, dan satu panel inspeksi untuk slot terpilih.

@@ -89,3 +89,17 @@ test('exploded view is reversible, non-cumulative and preserves dimensions', () 
   session.explode(0);
   assert.deepEqual(session.meshes.get('mesh-0').position.toArray(), before.toArray());
 });
+
+test('resetting one color does not recompile unrelated materials or revisit every mesh', () => {
+  const { session } = setup();
+  session.setColor('mesh-0','#ff0000');
+  const unrelated = session.meshes.get('mesh-1').material;
+  const version = unrelated.version;
+  session.resetColor('mesh-0');
+  assert.equal(unrelated.version,version);
+  const getValues = session.meshes.values;
+  let scans = 0;
+  session.meshes.values = function() { scans++; return getValues.call(this); };
+  session.resetColors();
+  assert.equal(scans,0, 'each reset should only touch its own material slots');
+});

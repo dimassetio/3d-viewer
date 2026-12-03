@@ -90,18 +90,23 @@ export class ModelSession {
     this.clearOverride(id);
     mesh.material = original;
     this.colors.delete(id);
-    this.setWireframe(this.wireframe);
+    for (const material of Array.isArray(original) ? original : [original]) this.applyPresentation(material);
   }
 
   resetColors() { for (const id of this.meshes.keys()) this.resetColor(id); }
+  private applyPresentation(material: THREE.Material) {
+    const side = this.clippingPlanes.length ? THREE.DoubleSide : (this.baseSides.get(material) ?? material.side);
+    const changed = (material.clippingPlanes?.length ?? 0) !== this.clippingPlanes.length || material.side !== side || ('wireframe' in material && material.wireframe !== this.wireframe);
+    if ('wireframe' in material) material.wireframe = this.wireframe;
+    material.clippingPlanes = this.clippingPlanes;
+    material.side = side;
+    if (changed) material.needsUpdate = true;
+  }
   setWireframe(enabled: boolean) {
     this.wireframe = enabled;
     for (const mesh of this.meshes.values()) {
       for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-        if ('wireframe' in material) material.wireframe = enabled;
-        material.clippingPlanes = this.clippingPlanes;
-        material.side = this.clippingPlanes.length ? THREE.DoubleSide : (this.baseSides.get(material) ?? material.side);
-        material.needsUpdate = true;
+        this.applyPresentation(material);
       }
     }
   }
@@ -109,9 +114,7 @@ export class ModelSession {
     this.clippingPlanes = plane ? [plane] : [];
     for (const mesh of this.meshes.values()) {
       for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
-        material.clippingPlanes = this.clippingPlanes;
-        material.side = plane ? THREE.DoubleSide : (this.baseSides.get(material) ?? material.side);
-        material.needsUpdate = true;
+        this.applyPresentation(material);
       }
     }
   }

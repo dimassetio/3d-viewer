@@ -1,5 +1,5 @@
-import { unpackModel, type PackedModel } from './worker-parser';
-import { validateFile, type Format, type InputUnit } from './model';
+import { unpackModel, type PackedModel } from './worker-parser.ts';
+import { validateFile, type Format, type InputUnit } from './model.ts';
 
 export function loadLocalModel(file: File, unit: InputUnit, onPhase: (phase: string) => void, signal: AbortSignal) {
   return new Promise<Awaited<ReturnType<typeof unpackModel>>>((resolve, reject) => {
@@ -24,7 +24,7 @@ export function loadLocalModel(file: File, unit: InputUnit, onPhase: (phase: str
           onPhase('Menyiapkan material dan tampilan…');
           try {
             const model = await unpackModel(event.data.result);
-            if (signal.aborted) { const { disposeObject } = await import('./model'); disposeObject(model.root); return; }
+            if (signal.aborted) { const { disposeObject } = await import('./model.ts'); disposeObject(model.root); return; }
             cleanup(); resolve(model);
           } catch (error) { cleanup(); reject(error); }
         };
