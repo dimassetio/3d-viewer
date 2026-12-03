@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Box, Upload, ChevronDown, ChevronRight, Check, Layers3, Scan, RotateCcw, Grid2X2, Network, Eye, EyeOff, X, MousePointer2, Move, ZoomIn, ShieldCheck, FileBox, LoaderCircle, AlertCircle, PanelRightClose, PanelRightOpen, FolderOpen, Maximize2 } from 'lucide-react';
 import type { ViewerEngine, ModelInfo, View } from '@/lib/viewer-engine';
+import type { SelectionInfo } from '@/lib/model-session';
+import SelectionPanel from './selection-panel';
 
 type ActiveModel = ModelInfo & { name: string; bytes: number };
 const count = new Intl.NumberFormat('id-ID');
@@ -31,6 +33,7 @@ export default function Viewer() {
   const [dragging, setDragging] = useState(false);
   const [panelOpen, setPanelOpen] = useState(false);
   const [objectsOpen, setObjectsOpen] = useState(true);
+  const [selection, setSelection] = useState<SelectionInfo | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,6 +48,7 @@ export default function Viewer() {
           setFatal('Koneksi grafis terputus. Muat ulang halaman untuk memulai viewer kembali.');
         });
         engine.current = instance;
+        instance.onSelection = setSelection;
         setReady(true);
       } catch {
         setFatal('WebGL tidak tersedia. Gunakan browser modern dengan akselerasi hardware aktif.');
@@ -102,6 +106,10 @@ export default function Viewer() {
     setModel(current => current ? { ...current, objects: current.objects.map(object => object.id === id ? { ...object, visible } : object) } : null);
   };
   const usable = ready && !!model && !busy;
+  const syncVisibility = () => {
+    const visibility = new Map(engine.current?.visibility().map(object => [object.id, object.visible]));
+    setModel(current => current ? { ...current, objects: current.objects.map(object => ({ ...object, visible: visibility.get(object.id) ?? object.visible })) } : null);
+  };
   const visibleCount = model?.objects.filter(object => object.visible).length ?? 0;
 
   return (
@@ -158,7 +166,8 @@ export default function Viewer() {
 
           <section className="sidebar-section model-information"><div className="section-title"><h3>INFORMASI MODEL</h3><Box size={14} /></div><dl><div><dt>Objek</dt><dd>{model ? count.format(model.objects.length) : '—'}</dd></div><div><dt>Segitiga</dt><dd>{model ? count.format(model.triangles) : '—'}</dd></div><div><dt>Ukuran file</dt><dd>{model ? bytes(model.bytes) : '—'}</dd></div></dl><div className="dimensions-label">Dimensi <span>mm · X × Y × Z</span></div><div className="dimension-values">{['X', 'Y', 'Z'].map((axis, index) => <div key={axis}><span className={`dimension-${axis.toLowerCase()}`}>{axis}</span><strong>{model ? model.dimensions[index].toLocaleString('id-ID', { maximumFractionDigits: 2 }) : '—'}</strong></div>)}</div></section>
 
-          <section className="sidebar-section objects-section"><button className="section-title object-disclosure" aria-expanded={objectsOpen} onClick={() => setObjectsOpen(!objectsOpen)}><h3>DAFTAR OBJEK <span className="object-count">{model?.objects.length ?? 0}</span></h3>{objectsOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>{objectsOpen && (model ? <div className="objects-list">{model.objects.map(object => <div key={object.id} className={`object-row ${!object.visible ? 'object-hidden' : ''}`}><Box size={16} /><span title={object.name}>{object.name}<small>{count.format(object.triangles)} segitiga</small></span><button disabled={!usable} title={object.visible ? 'Sembunyikan objek' : 'Tampilkan objek'} aria-label={`${object.visible ? 'Sembunyikan' : 'Tampilkan'} ${object.name}`} aria-pressed={object.visible} onClick={() => toggleObject(object.id, !object.visible)}>{object.visible ? <Eye size={17} /> : <EyeOff size={17} />}</button></div>)}</div> : <div className="objects-empty"><Layers3 size={25} strokeWidth={1.2} /><p>Belum ada objek untuk ditampilkan</p></div>)}</section>
+          <section className="sidebar-section objects-section"><button className="section-title object-disclosure" aria-expanded={objectsOpen} onClick={() => setObjectsOpen(!objectsOpen)}><h3>DAFTAR OBJEK <span className="object-count">{model?.objects.length ?? 0}</span></h3>{objectsOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>{objectsOpen && (model ? <div className="objects-list">{model.objects.map(object => <div key={object.id} className={`object-row ${!object.visible ? 'object-hidden' : ''} ${selection?.id === object.id ? 'object-selected' : ''}`}><Box size={16} /><button className="object-select" disabled={!usable} aria-label={`Pilih ${object.name}`} aria-pressed={selection?.id === object.id} onClick={() => engine.current?.select(object.id)}>{object.name}<small>{count.format(object.triangles)} segitiga</small></button><button disabled={!usable} title={object.visible ? 'Sembunyikan objek' : 'Tampilkan objek'} aria-label={`${object.visible ? 'Sembunyikan' : 'Tampilkan'} ${object.name}`} aria-pressed={object.visible} onClick={() => toggleObject(object.id, !object.visible)}>{object.visible ? <Eye size={17} /> : <EyeOff size={17} />}</button></div>)}</div> : <div className="objects-empty"><Layers3 size={25} strokeWidth={1.2} /><p>Belum ada objek untuk ditampilkan</p></div>)}</section>
+          <SelectionPanel selection={selection} disabled={!usable} onColor={color => engine.current?.setColor(color)} onReset={all => engine.current?.resetColor(all)} onFocus={() => { engine.current?.focusSelected(); syncVisibility(); }} onIsolate={() => { engine.current?.isolateSelected(); syncVisibility(); }} onShowAll={() => { engine.current?.showAll(); syncVisibility(); }} />
 
           <div className="sidebar-footer"><div className="privacy-note"><ShieldCheck size={19} /><div><strong>Model Anda tetap milik Anda.</strong><p>File diproses di browser, tanpa upload ke server. Pilih ulang file setelah refresh.</p></div></div><a href="https://threejs.org/docs/pages/ThreeMFLoader.html" target="_blank" rel="noreferrer" className="format-note">Mendukung geometri & material 3MF <Maximize2 size={12} /></a></div>
         </aside>

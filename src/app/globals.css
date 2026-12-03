@@ -146,3 +146,19 @@ dt { font-size: 12px; color: #8f9bab; } dd { margin: 0; color: #d1d9e5; font-siz
 .example-card small, .drop-hint, .active-file small, .objects-empty p, .object-row small, .no-file > span { font-size: 12px; }
 .privacy-note strong, .privacy-note p, .format-note { font-size: 12px; }
 .interaction-hints > span, .status { font-size: 12px; }
+.object-row.object-selected { border-color: #a5ce79; background: #b6ef7810; }
+.object-row .object-select { display: block; text-align: left; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; color: #d7e2ef; }
+.selected-name { display: block; font-size: 14px; margin-bottom: 14px; overflow-wrap: anywhere; }
+.action-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.action-grid .button { padding: 0 8px; font-size: 12px; }
+.field-label { display: block; font-size: 14px; color: #a8b5c7; margin: 18px 0 10px; }
+.color-fields { display: flex; gap: 8px; }
+.color-fields > input { width: 40px; height: 36px; padding: 2px; background: #252c37; border: 1px solid #465162; border-radius: 4px; }
+.color-fields form { display: flex; flex: 1; min-width: 0; gap: 5px; }
+.color-fields form input { width: 100%; min-width: 0; background: #202630; color: #e2eaf5; border: 1px solid #465162; border-radius: 4px; padding: 5px; font-size: 12px; }
+.color-fields form button { border: 1px solid #465162; background: #303b47; color: #dce7f7; border-radius: 4px; font-size: 12px; padding: 4px 6px; }
+.color-palette { display: flex; gap: 9px; margin: 14px 0; }
+.color-palette button { width: 23px; height: 23px; border: 1px solid #ffffff40; border-radius: 50%; }
+.text-button { background: none; color: #b2c99d; font-size: 12px; border: 0; padding: 7px 0; text-align: left; }
+.selection-global { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 7px; border-top: 1px solid #303947; margin-top: 12px; padding-top: 8px; }
+.helper-text { color: #8d9bb0; font-size: 13px; line-height: 1.7; }

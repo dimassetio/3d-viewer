@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { unzipSync, strFromU8 } from 'fflate';
+import { ModelSession, type SelectionInfo } from './model-session.ts';
 
 export type View = 'perspective' | 'front' | 'top' | 'side';
 export type ObjectInfo = { id: string; name: string; triangles: number; visible: boolean };
@@ -72,7 +73,9 @@ export function parseModel(buffer: ArrayBuffer): { root: THREE.Group; info: Mode
       if (!position || !position.count) return;
       if (!object.material) object.material = new THREE.MeshStandardMaterial({ color: 0xc6d4e5, roughness: .6 });
       const triangles = Math.floor((object.geometry.index?.count ?? position.count) / 3);
-      objects.push({ id: object.uuid, name: object.name || `Objek ${objects.length + 1}`, triangles, visible: true });
+      const id = `mesh-${objects.length}`;
+      object.userData.viewerId = id;
+      objects.push({ id, name: object.name || `Objek ${objects.length + 1}`, triangles, visible: true });
     });
     if (!objects.length || !objects.some(object => object.triangles > 0)) throw new Error('File tidak berisi mesh yang dapat ditampilkan.');
     const box = new THREE.Box3().setFromObject(candidate);
@@ -103,6 +106,26 @@ export class ViewerEngine {
   private disposed = false;
   private lost: (event: Event) => void;
   private container: HTMLElement;
+  private session: ModelSession | null = null;
+  private selectionBox = new THREE.BoxHelper(new THREE.Group(), 0xb6ef78);
+  private raycaster = new THREE.Raycaster();
+  private pointerStart: { x: number; y: number; id: number } | null = null;
+  onSelection: ((selection: SelectionInfo | null) => void) | null = null;
+  private pointerDown = (event: PointerEvent) => {
+    if (event.button === 0 && event.isPrimary) this.pointerStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    else this.pointerStart = null;
+  };
+  private pointerCancel = () => { this.pointerStart = null; };
+  private pointerUp = (event: PointerEvent) => {
+    const start = this.pointerStart;
+    this.pointerStart = null;
+    if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.raycaster.setFromCamera(new THREE.Vector2((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1), this.camera);
+    const targets = [...(this.session?.meshes.values() ?? [])].filter(mesh => mesh.visible);
+    const hit = this.raycaster.intersectObjects(targets, false)[0];
+    this.select(hit ? hit.object.userData.viewerId : null);
+  };
 
   constructor(container: HTMLElement, onContextLost: () => void) {
     this.container = container;
@@ -115,6 +138,11 @@ export class ViewerEngine {
     this.renderer.domElement.setAttribute('role', 'img');
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
+    this.renderer.domElement.addEventListener('pointerdown', this.pointerDown);
+    this.renderer.domElement.addEventListener('pointerup', this.pointerUp);
+    this.renderer.domElement.addEventListener('pointercancel', this.pointerCancel);
+    this.selectionBox.visible = false;
+    this.scene.add(this.selectionBox);
     this.controls.dampingFactor = .09;
     this.camera.position.set(270, 200, 270);
     this.controls.target.set(0, 60, 0);
@@ -148,10 +176,12 @@ export class ViewerEngine {
 
   load(buffer: ArrayBuffer): ModelInfo {
     const { root, info } = parseModel(buffer);
-    if (this.model) { this.scene.remove(this.model); disposeObject(this.model); }
+    if (this.model) { this.session?.restore(); this.scene.remove(this.model); disposeObject(this.model); }
     this.model = root;
+    this.session = new ModelSession(root);
+    this.select(null);
     this.meshes.clear();
-    root.traverse(object => { if (object instanceof THREE.Mesh) this.meshes.set(object.uuid, object); });
+    root.traverse(object => { if (object instanceof THREE.Mesh) this.meshes.set(object.userData.viewerId, object); });
     this.scene.add(root);
     this.bounds.setFromObject(root);
     const span = Math.max(...info.dimensions, .01);
@@ -161,10 +191,10 @@ export class ViewerEngine {
     return info;
   }
 
-  fit(view?: View) {
+  fit(view?: View, bounds = this.bounds) {
     if (!this.model) return;
-    const center = this.bounds.getCenter(new THREE.Vector3());
-    const radius = Math.max(this.bounds.getSize(new THREE.Vector3()).length() / 2, .001);
+    const center = bounds.getCenter(new THREE.Vector3());
+    const radius = Math.max(bounds.getSize(new THREE.Vector3()).length() / 2, .001);
     const vertical = THREE.MathUtils.degToRad(this.camera.fov / 2);
     const horizontal = Math.atan(Math.tan(vertical) * this.camera.aspect);
     const distance = radius / Math.sin(Math.min(vertical, horizontal)) * 1.18;
@@ -185,21 +215,35 @@ export class ViewerEngine {
 
   setGrid(visible: boolean) { this.grid.visible = visible; }
   setWireframe(enabled: boolean) {
-    this.model?.traverse(object => {
-      if (!(object instanceof THREE.Mesh)) return;
-      for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
-        if ('wireframe' in material) material.wireframe = enabled;
-      }
-    });
+    this.session?.setWireframe(enabled);
   }
-  setVisible(id: string, visible: boolean) { const mesh = this.meshes.get(id); if (mesh) mesh.visible = visible; }
+  select(id: string | null) {
+    const selection = this.session?.select(id) ?? null;
+    const mesh = selection ? this.session?.meshes.get(selection.id) : null;
+    this.selectionBox.visible = !!mesh?.visible;
+    if (mesh) this.selectionBox.setFromObject(mesh);
+    this.onSelection?.(selection);
+  }
+  setColor(hex: string) { if (this.session?.selectedId) { this.session.setColor(this.session.selectedId, hex); this.select(this.session.selectedId); } }
+  resetColor(all = false) { if (all) this.session?.resetColors(); else if (this.session?.selectedId) this.session.resetColor(this.session.selectedId); this.select(this.session?.selectedId ?? null); }
+  focusSelected() { const id = this.session?.selectedId; const mesh = id ? this.session?.meshes.get(id) : null; if (mesh) { mesh.visible = true; this.fit(undefined, new THREE.Box3().setFromObject(mesh)); this.select(id!); } }
+  isolateSelected() { if (this.session?.selectedId) this.session.isolate(this.session.selectedId); this.select(this.session?.selectedId ?? null); }
+  showAll() { this.session?.showAll(); this.select(this.session?.selectedId ?? null); }
+  visibility() { return this.session?.visibility() ?? []; }
+  setVisible(id: string, visible: boolean) { this.session?.setVisible(id, visible); this.select(this.session?.selectedId ?? null); }
 
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
     this.controls.dispose();
+    this.renderer.domElement.removeEventListener('pointerdown', this.pointerDown);
+    this.renderer.domElement.removeEventListener('pointerup', this.pointerUp);
+    this.renderer.domElement.removeEventListener('pointercancel', this.pointerCancel);
+    this.selectionBox.geometry.dispose();
+    (this.selectionBox.material as THREE.Material).dispose();
     this.renderer.domElement.removeEventListener('webglcontextlost', this.lost);
+    this.session?.restore();
     if (this.model) disposeObject(this.model);
     this.grid.geometry.dispose();
     (this.grid.material as THREE.Material).dispose();
