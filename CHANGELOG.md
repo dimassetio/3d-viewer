@@ -1,5 +1,15 @@
 # Perubahan
 
+## 1.4.0 — Rilis 4
+
+- Mode perbandingan Model A/B, slot aktif, dan satu panel inspeksi untuk slot terpilih.
+- Kamera tersinkronisasi secara default, navigasi independen opsional, dan fit gabungan yang mempertahankan skala fisik kedua model.
+- Dimensi, objek, dan segitiga kedua model ditampilkan berdampingan; tidak menghitung deviasi permukaan otomatis.
+- Warna, seleksi, pengukuran, section, exploded view, riwayat, error, dan pembatalan tetap terpisah per slot.
+- PNG gabungan kedua viewport dengan label nama model; layout bertumpuk pada perangkat kecil.
+
+Validasi: TypeScript, 26 tes offline parser/state/kamera/komposisi PNG, dan build produksi. Uji visual desktop/mobile, interaksi WebGL, dan hasil capture GPU masih tertunda karena izin browser localhost.
+
 ## 1.3.0 — Rilis 3
 
 - STL ASCII/binary dan OBJ dengan satuan sumber yang dapat dikoreksi; seluruh format memakai fitur inspeksi yang sama.

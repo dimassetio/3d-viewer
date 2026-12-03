@@ -91,3 +91,18 @@ Parsing dan dekompresi berjalan dalam Web Worker dengan adapter XML, termasuk ma
 **Exploded view** memisahkan mesh secara visual tanpa mengubah file atau dimensi aslinya. Slider membutuhkan minimal dua objek. Reset mengembalikan posisi awal secara tepat. Pengukuran baru dinonaktifkan dan marker disembunyikan selama exploded view aktif; kembali ke posisi awal untuk mengukur.
 
 **Simpan di perangkat ini** default nonaktif dan menyimpan file asli setelah pemuatan berhasil. Gunakan riwayat lokal untuk membuka kembali setelah refresh, hapus satu file, atau hapus semua. Konten sama dideduplikasi. Warna, ukuran satuan STL/OBJ, pengukuran, dan pengaturan preview tidak ikut disimpan. Penyimpanan penuh atau diblokir tidak menghalangi preview.
+
+
+### Perbandingan dua model (Rilis 4)
+
+Klik **Bandingkan dua model** untuk membuka slot A dan B. Klik viewport atau tombol **Model A/B** untuk memilih slot aktif; panel bersama mengendalikan slot tersebut. File dapat berbeda format. Error atau pembatalan satu slot tidak mengganti model pada slot lainnya.
+
+**Sinkronkan kamera** aktif secara default. Orbit, pan, zoom, dan tampak kamera berlaku ke kedua viewport, dengan ukuran fisik tetap dalam mm. **Fit kedua model** membingkai bounding box gabungan tanpa menormalkan ukuran model secara terpisah. Nonaktifkan sinkronisasi untuk navigasi independen. Ringkasan menampilkan dimensi, jumlah objek, dan segitiga kedua file; belum menghitung selisih/deformasi permukaan otomatis.
+
+**Simpan perbandingan PNG** menghasilkan satu gambar dua viewport dengan nama model A/B. Tombol PNG pada panel aktif juga mengekspor kedua viewport selama mode perbandingan. Pengaturan warna, clipping, visibilitas, exploded view, dan pengukuran tetap independen. Pada layar kecil viewport ditumpuk; panel aktif dapat dibuka melalui tombol panel pada masing-masing slot.
+
+Kembali ke satu model mempertahankan slot A dan menutup slot B. File asli dalam riwayat lokal tidak ikut dihapus.
+
+## Status verifikasi rilis
+
+Setiap rilis memiliki commit terpisah dan telah diperiksa dengan TypeScript, tes offline terkait, serta build produksi. Tes mencakup parser worker sebenarnya, tekstur tertanam 3MF, format STL/OBJ, material bersama, clipping, picking dan kontrol kamera dengan renderer uji, IndexedDB, exploded view, rasio skala perbandingan, serta komposisi/encoding PNG. Renderer uji tidak menggunakan GPU. Pengujian visual WebGL desktop/mobile dan capture GPU aktual masih memerlukan akses browser ke origin lokal; izin browser Codex untuk origin tersebut saat implementasi diblokir.

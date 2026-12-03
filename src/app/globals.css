@@ -174,3 +174,39 @@ dt { font-size: 12px; color: #8f9bab; } dd { margin: 0; color: #d1d9e5; font-siz
 .history-row { display: flex; gap: 8px; padding: 10px 0; border-bottom: 1px solid #323d49; }
 .history-row > button:first-child { background: none; color: #d0dbea; border: 0; text-align: left; min-width: 0; flex: 1; font-size: 14px; overflow-wrap: anywhere; }
 .history-row small { display: block; margin-top: 8px; font-size: 12px; color: #8395aa; }
+.workspace-shell { display: flex; flex-direction: column; height: 100dvh; min-height: 730px; }
+.comparison-bar { display: flex; align-items: center; justify-content: space-between; gap: 15px; min-height: 60px; padding: 10px 22px; border-bottom: 1px solid #303b48; background: #141a22; }
+.comparison-bar > div:first-child { display: flex; align-items: center; gap: 13px; }
+.comparison-bar strong { font-size: 18px; color: #b6ef78; }
+.comparison-bar span { color: #8799b0; font-size: 13px; }
+.comparison-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.comparison-actions .checkbox-label { font-size: 13px; margin: 0; }
+.comparison-actions .button { min-height: 35px; font-size: 13px; }
+.comparison-layout { flex: 1; min-height: 0; display: flex; }
+.viewer-panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.viewer-panes > .app-shell { flex: 1; width: 0; height: auto; min-height: 0; }
+.comparison-mode .viewer-panes { gap: 2px; background: #4d5b6c; }
+.comparison-mode .app-header { height: 55px; padding: 0 14px; gap: 8px; }
+.comparison-mode .app-header .brand, .comparison-mode .app-header .product-name, .comparison-mode .app-header .header-divider, .comparison-mode .local-label { display: none; }
+.slot-label { background: #25303e; color: #adbdcf; border: 1px solid #3c4b5e; border-radius: 5px; padding: 7px 10px; font-size: 13px; }
+.slot-active { background: #b6ef7815; color: #b6ef78; border-color: #809d62; }
+.comparison-mode .viewport-heading { top: 16px; left: 14px; gap: 8px; }
+.comparison-mode .viewport-heading p { max-width: 170px; }
+.comparison-mode .empty-state h2 { font-size: 25px; }
+.comparison-mode .empty-state > p { font-size: 13px; }
+.comparison-mode .empty-state .desktop-break { display: none; }
+.comparison-mode .model-emblem { height: 90px; transform: scale(.85); }
+.comparison-mode .app-footer { padding: 8px 10px; }
+.comparison-mode .interaction-hints { display: none; }
+.comparison-panel-host { width: 310px; flex-shrink: 0; min-height: 0; }
+.comparison-panel-host > .sidebar { width: 100%; height: 100%; }
+.comparison-summary { display: flex; padding: 11px 20px; gap: 24px; background: #1a222d; border-bottom: 1px solid #344353; }
+.comparison-summary > div { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.comparison-summary strong { font-size: 13px; color: #b6ef78; }
+.comparison-summary span { font-size: 13px; color: #d5e0ee; overflow-wrap: anywhere; }
+.comparison-summary small { width: 100%; font-size: 12px; color: #8da0b9; }
+.workspace-error { background: #432c2b; color: #ffd0be; padding: 10px 20px; font-size: 14px; display: flex; justify-content: space-between; gap: 15px; }
+.workspace-error button { background: transparent; color: inherit; border: 0; }
+@media (max-width: 1200px) { .comparison-mode .comparison-bar > div:first-child { display: none; }.comparison-mode .comparison-bar { justify-content: flex-end; }.comparison-panel-host { width: 270px; }.comparison-mode .example-card { width: min(290px, 100%); }.comparison-mode .empty-state h2 { font-size: 22px; }.comparison-mode .viewport-tag { display: none; }.comparison-mode .view-cube { top: 78px; right: 15px; } }
+@media (max-width: 900px) { .comparison-panel-host { width: 245px; }.comparison-mode .viewport-heading p { max-width: 130px; }.comparison-mode .workspace-icon { display: none; }.comparison-mode .empty-state h2 { font-size: 20px; }.comparison-mode .example-card { padding: 8px; }.comparison-mode .example-card strong { font-size: 12px; } }
+@media (max-width: 760px) { .workspace-shell { min-height: 750px; }.comparison-bar { padding: 10px 14px; }.comparison-bar > div:first-child > span { display: none; }.comparison-mode { height: auto; min-height: 100dvh; }.comparison-mode .viewer-panes { flex-direction: column; }.comparison-mode .viewer-panes > .app-shell { width: 100%; min-height: 610px; flex: none; height: 70dvh; }.comparison-mode .comparison-bar { position: sticky; top: 0; z-index: 15; }.comparison-actions { gap: 8px; justify-content: flex-end; }.comparison-actions .button { font-size: 12px; padding: 0 9px; }.comparison-actions .checkbox-label { font-size: 12px; }.comparison-mode .comparison-panel-host { display: contents; width: 0; }.comparison-mode .sidebar { position: fixed; top: 110px; right: 0; bottom: 0; height: auto; width: min(330px, 90%); z-index: 25; }.comparison-mode .empty-state h2 { font-size: 26px; }.comparison-mode .viewport-heading p { max-width: 200px; }.comparison-summary { gap: 12px; padding: 10px 14px; flex-direction: column; }.comparison-mode .model-emblem { height: 90px; }.comparison-mode .viewport-toolbar { left: 50%; } }

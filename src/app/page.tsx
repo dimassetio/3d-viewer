@@ -1,3 +1,3 @@
-import Viewer from '@/components/viewer';
+import ViewerWorkspace from '@/components/viewer-workspace';
 
-export default function Home() { return <Viewer />; }
+export default function Home() { return <ViewerWorkspace />; }

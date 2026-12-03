@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ModelSession, type SelectionInfo } from './model-session.ts';
 import { defaultSection, sectionPlane, makeMeasurement, formatLength, type Section, type Unit, type Measurement } from './inspection.ts';
 import { parseModel, disposeObject, type ModelInfo, type View } from './model.ts';
+import { fitDistance, type CameraState } from './comparison.ts';
 export { parseModel, validateFile, disposeObject } from './model.ts';
 export type { ModelInfo, View, ObjectInfo } from './model.ts';
 
@@ -34,6 +35,9 @@ export class ViewerEngine {
   private plane: THREE.Plane | null = null;
   private unit: Unit = 'mm';
   private measurementId = 0;
+  onCameraChange: ((camera: CameraState) => void) | null = null;
+  private applyingCamera = false;
+  private controlsChanged = () => { if (!this.applyingCamera) this.onCameraChange?.(this.cameraState()); };
   private pointerDown = (event: PointerEvent) => {
     if (event.button === 0 && event.isPrimary) this.pointerStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
     else this.pointerStart = null;
@@ -44,6 +48,8 @@ export class ViewerEngine {
     this.pointerStart = null;
     if (!start || start.id !== event.pointerId || Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
     const rect = this.renderer.domElement.getBoundingClientRect();
+    this.camera.updateMatrixWorld(true);
+    this.model?.updateMatrixWorld(true);
     this.raycaster.setFromCamera(new THREE.Vector2((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1), this.camera);
     const targets = [...(this.session?.meshes.values() ?? [])].filter(mesh => mesh.visible);
     const hit = this.raycaster.intersectObjects(targets, false).find(hit => !this.plane || this.plane.distanceToPoint(hit.point) >= -1e-7);
@@ -59,9 +65,9 @@ export class ViewerEngine {
     this.select(hit ? hit.object.userData.viewerId : null);
   };
 
-  constructor(container: HTMLElement, onContextLost: () => void) {
+  constructor(container: HTMLElement, onContextLost: () => void, rendererFactory: () => THREE.WebGLRenderer = () => new THREE.WebGLRenderer({ antialias: true, alpha: true })) {
     this.container = container;
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    this.renderer = rendererFactory();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(0x171c24, 0);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -71,6 +77,7 @@ export class ViewerEngine {
     this.renderer.domElement.setAttribute('role', 'img');
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
+    this.controls.addEventListener('change', this.controlsChanged);
     this.renderer.domElement.addEventListener('pointerdown', this.pointerDown);
     this.renderer.domElement.addEventListener('pointerup', this.pointerUp);
     this.renderer.domElement.addEventListener('pointercancel', this.pointerCancel);
@@ -134,9 +141,7 @@ export class ViewerEngine {
     if (!this.model) return;
     const center = bounds.getCenter(new THREE.Vector3());
     const radius = Math.max(bounds.getSize(new THREE.Vector3()).length() / 2, .001);
-    const vertical = THREE.MathUtils.degToRad(this.camera.fov / 2);
-    const horizontal = Math.atan(Math.tan(vertical) * this.camera.aspect);
-    const distance = radius / Math.sin(Math.min(vertical, horizontal)) * 1.18;
+    const distance = fitDistance(bounds, this.camera.aspect, this.camera.fov);
     const direction = view === 'front' ? new THREE.Vector3(0, 0, 1)
       : view === 'top' ? new THREE.Vector3(0, 1, .0001)
       : view === 'side' ? new THREE.Vector3(1, 0, 0)
@@ -151,6 +156,21 @@ export class ViewerEngine {
     this.camera.updateProjectionMatrix();
     this.controls.update();
   }
+
+  cameraState(): CameraState { return { position: this.camera.position.toArray(), target: this.controls.target.toArray(), near: this.camera.near, far: this.camera.far, minDistance: this.controls.minDistance, maxDistance: this.controls.maxDistance }; }
+  applyCamera(state: CameraState) {
+    this.applyingCamera = true;
+    const damping = this.controls.enableDamping;
+    this.controls.enableDamping = false; this.controls.update();
+    this.camera.position.fromArray(state.position); this.controls.target.fromArray(state.target);
+    this.camera.near = state.near; this.camera.far = state.far;
+    this.controls.minDistance = state.minDistance; this.controls.maxDistance = state.maxDistance;
+    this.camera.updateProjectionMatrix(); this.controls.update();
+    this.controls.enableDamping = damping;
+    this.applyingCamera = false;
+  }
+  getBounds() { return this.model ? this.bounds.clone() : null; }
+  getAspect() { return this.camera.aspect; }
 
   setGrid(visible: boolean) { this.grid.visible = visible; }
   setExploded(amount: number) {
@@ -240,6 +260,7 @@ export class ViewerEngine {
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
     this.controls.dispose();
+    this.controls.removeEventListener('change', this.controlsChanged);
     this.renderer.domElement.removeEventListener('pointerdown', this.pointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.pointerUp);
     this.renderer.domElement.removeEventListener('pointercancel', this.pointerCancel);

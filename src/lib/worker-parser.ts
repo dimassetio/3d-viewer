@@ -42,13 +42,15 @@ export async function unpackModel(packed: PackedModel) {
     }
   });
   try {
-    await Promise.all([...textures].map(async texture => {
+    const decoding = await Promise.allSettled([...textures].map(async texture => {
       const image = texture.userData.localImage as { bytes: ArrayBuffer; type: string } | undefined;
       if (!image) return;
-      texture.image = await createImageBitmap(new Blob([image.bytes], { type: image.type }), { imageOrientation: 'none', premultiplyAlpha: 'none' });
+      texture.image = await createImageBitmap(new Blob([image.bytes], { type: image.type }), { imageOrientation: texture.flipY ? 'flipY' : 'none', premultiplyAlpha: 'none' });
       delete texture.userData.localImage;
       texture.needsUpdate = true;
     }));
+    const failed = decoding.find(result => result.status === 'rejected');
+    if (failed?.status === 'rejected') throw failed.reason;
     root.updateMatrixWorld(true);
     return { root, info: packed.info };
   } catch (error) { disposeObject(root); throw error; }
