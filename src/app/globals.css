@@ -162,3 +162,10 @@ dt { font-size: 12px; color: #8f9bab; } dd { margin: 0; color: #d1d9e5; font-siz
 .text-button { background: none; color: #b2c99d; font-size: 12px; border: 0; padding: 7px 0; text-align: left; }
 .selection-global { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 7px; border-top: 1px solid #303947; margin-top: 12px; padding-top: 8px; }
 .helper-text { color: #8d9bb0; font-size: 13px; line-height: 1.7; }
+.inspection-panel select { background: #242e3a; border: 1px solid #455365; color: #e2edfa; border-radius: 5px; font-size: 14px; padding: 5px; }
+.checkbox-label { display: flex; align-items: center; gap: 9px; font-size: 14px; color: #c1cede; margin: 12px 0; }
+.checkbox-label input { accent-color: #b6ef78; width: 16px; height: 16px; }
+.section-axis { display: flex; gap: 9px; margin-top: 15px; }
+.section-axis button { flex: 1; }
+.full-range { width: 100%; accent-color: #b6ef78; }
+.measurement-list { padding-left: 18px; color: #b8c6d8; font-size: 13px; line-height: 1.9; max-height: 170px; overflow: auto; }

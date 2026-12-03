@@ -3,6 +3,7 @@ import { ThreeMFLoader } from 'three/addons/loaders/3MFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { unzipSync, strFromU8 } from 'fflate';
 import { ModelSession, type SelectionInfo } from './model-session.ts';
+import { defaultSection, sectionPlane, makeMeasurement, formatLength, type Section, type Unit, type Measurement } from './inspection.ts';
 
 export type View = 'perspective' | 'front' | 'top' | 'side';
 export type ObjectInfo = { id: string; name: string; triangles: number; visible: boolean };
@@ -111,6 +112,15 @@ export class ViewerEngine {
   private raycaster = new THREE.Raycaster();
   private pointerStart: { x: number; y: number; id: number } | null = null;
   onSelection: ((selection: SelectionInfo | null) => void) | null = null;
+  onMeasurements: ((measurements: Measurement[], pending: boolean) => void) | null = null;
+  private measureMode = false;
+  private measurements: Measurement[] = [];
+  private measureStart: THREE.Vector3 | null = null;
+  private measurementLayer = new THREE.Group();
+  private section: Section = { ...defaultSection };
+  private plane: THREE.Plane | null = null;
+  private unit: Unit = 'mm';
+  private measurementId = 0;
   private pointerDown = (event: PointerEvent) => {
     if (event.button === 0 && event.isPrimary) this.pointerStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
     else this.pointerStart = null;
@@ -123,7 +133,16 @@ export class ViewerEngine {
     const rect = this.renderer.domElement.getBoundingClientRect();
     this.raycaster.setFromCamera(new THREE.Vector2((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1), this.camera);
     const targets = [...(this.session?.meshes.values() ?? [])].filter(mesh => mesh.visible);
-    const hit = this.raycaster.intersectObjects(targets, false)[0];
+    const hit = this.raycaster.intersectObjects(targets, false).find(hit => !this.plane || this.plane.distanceToPoint(hit.point) >= -1e-7);
+    if (this.measureMode) {
+      if (!hit) return;
+      if (this.measureStart) {
+        this.measurements.push(makeMeasurement(++this.measurementId, this.measureStart, hit.point));
+        this.measureStart = null;
+      } else this.measureStart = hit.point.clone();
+      this.drawMeasurements();
+      return;
+    }
     this.select(hit ? hit.object.userData.viewerId : null);
   };
 
@@ -133,6 +152,7 @@ export class ViewerEngine {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setClearColor(0x171c24, 0);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.localClippingEnabled = true;
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.setAttribute('aria-label', 'Preview model 3D interaktif');
     this.renderer.domElement.setAttribute('role', 'img');
@@ -143,6 +163,7 @@ export class ViewerEngine {
     this.renderer.domElement.addEventListener('pointercancel', this.pointerCancel);
     this.selectionBox.visible = false;
     this.scene.add(this.selectionBox);
+    this.scene.add(this.measurementLayer);
     this.controls.dampingFactor = .09;
     this.camera.position.set(270, 200, 270);
     this.controls.target.set(0, 60, 0);
@@ -179,11 +200,13 @@ export class ViewerEngine {
     if (this.model) { this.session?.restore(); this.scene.remove(this.model); disposeObject(this.model); }
     this.model = root;
     this.session = new ModelSession(root);
+    this.clearMeasurements();
     this.select(null);
     this.meshes.clear();
     root.traverse(object => { if (object instanceof THREE.Mesh) this.meshes.set(object.userData.viewerId, object); });
     this.scene.add(root);
     this.bounds.setFromObject(root);
+    this.setSection(this.section);
     const span = Math.max(...info.dimensions, .01);
     this.grid.scale.setScalar(span * 2 / 400);
     this.grid.position.y = -span * .001;
@@ -214,6 +237,62 @@ export class ViewerEngine {
   }
 
   setGrid(visible: boolean) { this.grid.visible = visible; }
+  setSection(section: Section) {
+    this.section = { ...section };
+    this.plane = sectionPlane(this.bounds, section);
+    this.session?.setClipping(this.plane);
+  }
+  setMeasureMode(enabled: boolean) { this.measureMode = enabled; this.measureStart = null; this.drawMeasurements(); }
+  setUnit(unit: Unit) { this.unit = unit; this.drawMeasurements(); }
+  clearMeasurements() { this.measurements = []; this.measureStart = null; this.drawMeasurements(); }
+  private clearMeasurementLayer() {
+    while (this.measurementLayer.children.length) {
+      const child = this.measurementLayer.children[0] as THREE.Mesh | THREE.Sprite;
+      this.measurementLayer.remove(child);
+      if ('geometry' in child) child.geometry.dispose();
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      for (const material of materials) {
+        if ('map' in material) (material.map as THREE.Texture | null)?.dispose();
+        material.dispose();
+      }
+    }
+  }
+  private drawMeasurements() {
+    this.clearMeasurementLayer();
+    const span = Math.max(this.bounds.getSize(new THREE.Vector3()).length(), 1);
+    const dot = (position: THREE.Vector3) => {
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(span * .004, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffd18a, depthTest: false }));
+      mesh.position.copy(position); mesh.renderOrder = 10; this.measurementLayer.add(mesh);
+    };
+    if (this.measureStart) dot(this.measureStart);
+    for (const measurement of this.measurements) {
+      const start = new THREE.Vector3(...measurement.start), end = new THREE.Vector3(...measurement.end);
+      dot(start); dot(end);
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, end]), new THREE.LineBasicMaterial({ color: 0xffd18a, depthTest: false }));
+      line.renderOrder = 10; this.measurementLayer.add(line);
+      const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 96;
+      const context = canvas.getContext('2d');
+      if (context) {
+        context.fillStyle = '#19212eee'; context.fillRect(0, 0, 512, 96);
+        context.font = '36px Arial'; context.fillStyle = '#ffdda7'; context.textAlign = 'center'; context.textBaseline = 'middle';
+        context.fillText(formatLength(measurement.distance, this.unit), 256, 48);
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: false }));
+        sprite.position.copy(start).add(end).multiplyScalar(.5); sprite.position.y += span * .025;
+        sprite.scale.set(span * .25, span * .047, 1); sprite.renderOrder = 11; this.measurementLayer.add(sprite);
+      }
+    }
+    this.onMeasurements?.([...this.measurements], !!this.measureStart);
+  }
+  async capture(): Promise<HTMLCanvasElement> {
+    this.renderer.render(this.scene, this.camera);
+    const output = document.createElement('canvas');
+    output.width = this.renderer.domElement.width; output.height = this.renderer.domElement.height;
+    const context = output.getContext('2d');
+    if (!context) throw new Error('Gambar tidak dapat dibuat.');
+    context.fillStyle = '#171e28'; context.fillRect(0, 0, output.width, output.height);
+    context.drawImage(this.renderer.domElement, 0, 0);
+    return output;
+  }
   setWireframe(enabled: boolean) {
     this.session?.setWireframe(enabled);
   }
@@ -241,6 +320,7 @@ export class ViewerEngine {
     this.renderer.domElement.removeEventListener('pointerup', this.pointerUp);
     this.renderer.domElement.removeEventListener('pointercancel', this.pointerCancel);
     this.selectionBox.geometry.dispose();
+    this.clearMeasurementLayer();
     (this.selectionBox.material as THREE.Material).dispose();
     this.renderer.domElement.removeEventListener('webglcontextlost', this.lost);
     this.session?.restore();

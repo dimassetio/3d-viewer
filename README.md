@@ -48,6 +48,12 @@ Model baru menggantikan model aktif setelah berhasil dibaca. Jika pembacaan gaga
 
 Klik model atau tombol objek pada panel untuk memilih mesh. Highlight hijau tidak mengubah material. Gunakan **Fokus objek**, **Isolasi objek**, atau **Tampilkan semua** untuk memeriksa bagian model. Ubah warna melalui color picker, kode HEX enam digit, atau palet. Warna solid menggantikan tampilan tekstur/vertex color pada objek terpilih; **Reset warna objek** mengembalikan material asli termasuk teksturnya. **Reset semua warna** memulihkan seluruh model. Perubahan warna tidak ditulis ke file 3MF dan hilang ketika file diganti atau halaman di-refresh.
 
+### Inspeksi dan PNG (Rilis 2)
+
+**Ukur dua titik** mengganti klik seleksi menjadi pemilihan titik permukaan. Pilih dua titik untuk membuat jarak lurus 3D; orbit dan zoom tetap dapat digunakan. Ubah satuan melalui mm/cm/in dan hapus seluruh pengukuran melalui panel. Pergantian model menghapus pengukuran sebelumnya. Dimensi objek terpilih mengikuti satuan tampilan.
+
+**Potongan melintang** menyediakan sumbu X/Y/Z model asli, slider posisi, balik arah, dan reset. Permukaan potongan belum diberi penutup. Picking melewati permukaan yang terpotong. **Simpan gambar PNG** mengunduh viewport pada resolusi canvas, termasuk warna, grid, potongan, dan marker/label ukur. Panel aplikasi tidak ikut tersimpan.
+
 Geometri, komponen, dan material dibaca oleh `ThreeMFLoader` resmi Three.js. Dukungan ekstensi material/tekstur mengikuti versi loader yang dikunci di `package-lock.json`; tidak semua ekstensi 3MF didukung. Metadata slicing, pengaturan printer, supports, dan G-code Bambu Studio tidak disimulasikan. Aplikasi tidak mengedit atau mengekspor model.
 
 Sumbu Z model dikonversi ke arah atas viewer. Dimensi ditampilkan dalam mm dengan urutan sumbu model X × Y × Z, berdasarkan bounding box hasil transform komponen. Daftar objek menunjukkan mesh hasil loader, termasuk instance komponen. Jumlah segitiga adalah total mesh, termasuk objek tersembunyi.

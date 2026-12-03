@@ -1,5 +1,14 @@
 # Perubahan
 
+## 1.2.0 — Rilis 2
+
+- Ukur dua titik permukaan, marker dan garis jarak 3D, hapus pengukuran, dan konversi mm/cm/inci.
+- Dimensi objek terpilih dan potongan melintang sumbu model X/Y/Z, posisi, balik arah, dan reset tanpa mengubah geometri.
+- Picking mengabaikan bagian terpotong; material dan wireframe tetap dapat dikombinasikan dengan clipping.
+- Ekspor PNG viewport dengan warna, grid, section, dan penanda pengukuran; render dilakukan tepat sebelum capture.
+
+Validasi: TypeScript, tes offline pengukuran/clipping/material, dan build produksi. Pengujian interaksi WebGL/capture aktual masih menunggu izin browser localhost.
+
 ## 1.1.0 — Rilis 1
 
 - Pilih mesh dari viewport atau daftar objek; klik berbeda dari drag kamera.

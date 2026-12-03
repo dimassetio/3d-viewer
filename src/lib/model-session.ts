@@ -15,6 +15,8 @@ export class ModelSession {
   private colors = new Map<string, string>();
   selectedId: string | null = null;
   wireframe = false;
+  private clippingPlanes: THREE.Plane[] = [];
+  private baseSides = new WeakMap<THREE.Material, THREE.Side>();
 
   readonly root: THREE.Group;
   constructor(root: THREE.Group) {
@@ -24,6 +26,7 @@ export class ModelSession {
       const id = object.userData.viewerId ?? object.uuid;
       this.meshes.set(id, object);
       this.originalMaterials.set(id, object.material);
+      for (const material of Array.isArray(object.material) ? object.material : [object.material]) this.baseSides.set(material, material.side);
     });
   }
 
@@ -47,10 +50,13 @@ export class ModelSession {
     this.clearOverride(id);
     const materials = (Array.isArray(original) ? original : [original]).map(source => {
       const material = source.clone();
+      this.baseSides.set(material, this.baseSides.get(source) ?? source.side);
       if ('color' in material) (material.color as THREE.Color).set(hex);
       if ('map' in material) material.map = null;
       if ('vertexColors' in material) material.vertexColors = false;
       if ('wireframe' in material) material.wireframe = this.wireframe;
+      material.clippingPlanes = this.clippingPlanes;
+      material.side = this.clippingPlanes.length ? THREE.DoubleSide : this.baseSides.get(material)!;
       material.needsUpdate = true;
       return material;
     });
@@ -80,6 +86,19 @@ export class ModelSession {
     for (const mesh of this.meshes.values()) {
       for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
         if ('wireframe' in material) material.wireframe = enabled;
+        material.clippingPlanes = this.clippingPlanes;
+        material.side = this.clippingPlanes.length ? THREE.DoubleSide : (this.baseSides.get(material) ?? material.side);
+        material.needsUpdate = true;
+      }
+    }
+  }
+  setClipping(plane: THREE.Plane | null) {
+    this.clippingPlanes = plane ? [plane] : [];
+    for (const mesh of this.meshes.values()) {
+      for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+        material.clippingPlanes = this.clippingPlanes;
+        material.side = plane ? THREE.DoubleSide : (this.baseSides.get(material) ?? material.side);
+        material.needsUpdate = true;
       }
     }
   }

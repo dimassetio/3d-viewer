@@ -61,3 +61,16 @@ test('multi-material overrides restore all slots; disposal does not release sour
   assert.equal(mesh.material, originals);
   assert.throws(() => multi.setColor('multi', 'oops'), /HEX/);
 });
+
+test('clipping survives recolor and reset, and original face side returns when disabled', () => {
+  const { session, material } = setup();
+  const originalSide = material.side;
+  const plane = new THREE.Plane(new THREE.Vector3(0,1,0), -5);
+  session.setClipping(plane);
+  session.setColor('mesh-0', '#ffaa00');
+  assert.equal(session.meshes.get('mesh-0').material.clippingPlanes[0], plane);
+  session.setClipping(null);
+  session.resetColor('mesh-0');
+  assert.equal(material.clippingPlanes.length, 0);
+  assert.equal(material.side, originalSide);
+});
