@@ -1,6 +1,6 @@
 # Forma — 3D Viewer
 
-Viewer `.3mf` lokal menggunakan Next.js App Router, TypeScript, Tailwind CSS, dan Three.js. Upload diproses di memori browser; tidak ada backend upload, akun, database, atau riwayat file.
+Viewer `.3mf`, `.stl`, dan `.obj` lokal menggunakan Next.js App Router, TypeScript, Tailwind CSS, dan Three.js. Upload diproses di memori browser; tidak ada backend upload atau akun. Riwayat file di browser bersifat opsional.
 
 ## Menjalankan
 
@@ -30,7 +30,7 @@ npm start
 
 ## Menggunakan viewer
 
-- Klik **Upload model**, **Pilih file 3MF**, atau tarik satu file ke viewport. Maksimum 50 MB per file dan 200 MB isi arsip setelah dekompresi.
+- Klik **Upload model**, **Pilih file model**, atau tarik satu file ke viewport. Maksimum 50 MB per file dan 200 MB isi arsip setelah dekompresi.
 - Klik **Coba model contoh** untuk membuka salinan `spiral_book_stand_A1.3mf` yang disertakan. Berkas asli di root tidak diubah.
 - Putar kamera dengan klik kiri + geser; geser dengan klik kanan + geser; zoom dengan scroll atau tombol tengah mouse.
 - Pada layar sentuh: satu jari untuk putar, dua jari untuk geser, dan pinch untuk zoom.
@@ -58,14 +58,16 @@ Geometri, komponen, dan material dibaca oleh `ThreeMFLoader` resmi Three.js. Duk
 
 Sumbu Z model dikonversi ke arah atas viewer. Dimensi ditampilkan dalam mm dengan urutan sumbu model X × Y × Z, berdasarkan bounding box hasil transform komponen. Daftar objek menunjukkan mesh hasil loader, termasuk instance komponen. Jumlah segitiga adalah total mesh, termasuk objek tersembunyi.
 
-File upload dibaca melalui `File.arrayBuffer()`, bukan dikirim lewat HTTP. Hanya tombol model contoh yang mengambil aset bawaan dari server lokal. Referensi resource eksternal pada model diblokir. Tidak ada analytics, font eksternal, localStorage, atau IndexedDB. Tautan dokumentasi hanya terbuka saat diklik.
+File upload dibaca melalui `File.arrayBuffer()`, bukan dikirim lewat HTTP. Hanya tombol model contoh yang mengambil aset bawaan dari server lokal. Referensi resource eksternal pada model diblokir. Tidak ada analytics, font eksternal, atau localStorage. IndexedDB digunakan hanya untuk file yang Anda pilih untuk disimpan secara lokal. Tautan dokumentasi hanya terbuka saat diklik.
 
-WebGL2 dan akselerasi hardware diperlukan. File kompleks dapat membutuhkan waktu karena dekompresi dan parsing loader dilakukan di thread browser. Batas ukuran bukan jaminan performa untuk semua geometri. Bila koneksi grafis hilang, muat ulang halaman dan buka kembali file.
+WebGL2 dan akselerasi hardware diperlukan. File kompleks dapat membutuhkan waktu meskipun dekompresi dan parsing loader dilakukan di worker; pembuatan resource GPU dan decoding tekstur tetap memerlukan pekerjaan di browser. Batas ukuran bukan jaminan performa untuk semua geometri. Bila koneksi grafis hilang, muat ulang halaman dan buka kembali file.
 
 ## Struktur
 
 - `src/components/viewer.tsx`: antarmuka, status file, dan kontrol pengguna.
-- `src/lib/viewer-engine.ts`: validasi, parsing 3MF, scene, kamera, dan cleanup resource.
+- `src/lib/viewer-engine.ts`: scene, kamera, interaksi, inspeksi, capture, dan cleanup resource.
+- `src/lib/model.ts`, `src/workers/model.worker.ts`: validasi, parsing lintas format, dan transfer model.
+- `src/lib/history.ts`: riwayat file asli dalam IndexedDB.
 - `src/app/globals.css`: tata letak responsif dan tema gelap.
 - `public/models` dan `public/images`: salinan aset contoh.
 
@@ -78,3 +80,14 @@ WebGL2 dan akselerasi hardware diperlukan. File kompleks dapat membutuhkan waktu
 5. Coba ekstensi salah, arsip rusak, file kosong, dan 3MF tanpa mesh. Model lama harus tetap tersedia.
 6. Resize halaman dan uji panel di layar mobile. Refresh harus kembali ke kondisi belum ada model.
 7. Periksa Network browser: upload file tidak menghasilkan request pengiriman file.
+
+
+### Format, pemuatan, exploded view, dan riwayat (Rilis 3)
+
+3MF menggunakan satuan dari file. STL ASCII/binary dan OBJ menggunakan asumsi awal mm; koreksi ke cm atau inci melalui panel satuan file. Koreksi ini memuat ulang file asli dan mereset perubahan preview. Sumbu Z dianggap arah atas untuk ketiga format. OBJ mendukung mesh dan vertex color; paket MTL/tekstur eksternal tidak dimuat. Gunakan pewarnaan per objek bila dibutuhkan.
+
+Parsing dan dekompresi berjalan dalam Web Worker dengan adapter XML, termasuk material dan tekstur tertanam 3MF. Status pemuatan menampilkan tahapan aktual, bukan persentase perkiraan. **Batalkan pemuatan** menghentikan worker dan menjaga model lama. Batas file tetap 50 MB dan dekompresi arsip 200 MB.
+
+**Exploded view** memisahkan mesh secara visual tanpa mengubah file atau dimensi aslinya. Slider membutuhkan minimal dua objek. Reset mengembalikan posisi awal secara tepat. Pengukuran baru dinonaktifkan dan marker disembunyikan selama exploded view aktif; kembali ke posisi awal untuk mengukur.
+
+**Simpan di perangkat ini** default nonaktif dan menyimpan file asli setelah pemuatan berhasil. Gunakan riwayat lokal untuk membuka kembali setelah refresh, hapus satu file, atau hapus semua. Konten sama dideduplikasi. Warna, ukuran satuan STL/OBJ, pengukuran, dan pengaturan preview tidak ikut disimpan. Penyimpanan penuh atau diblokir tidak menghalangi preview.

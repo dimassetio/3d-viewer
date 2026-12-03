@@ -20,7 +20,7 @@ function fixture({ unit = 'millimeter', resources = mesh, build = '<item objecti
 
 test('validasi ekstensi, file kosong, dan ukuran maksimum', () => {
   assert.doesNotThrow(() => validateFile(new File(['model'], 'MODEL.3MF')));
-  assert.throws(() => validateFile(new File(['x'], 'model.stl')), /ekstensi/);
+  assert.throws(() => validateFile(new File(['x'], 'model.step')), /ekstensi/);
   assert.throws(() => validateFile(new File([], 'model.3mf')), /kosong/);
   assert.throws(() => validateFile({ name: 'big.3mf', size: 51 * 1024 * 1024 }), /terlalu besar/);
 });

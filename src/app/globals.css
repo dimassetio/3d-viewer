@@ -169,3 +169,8 @@ dt { font-size: 12px; color: #8f9bab; } dd { margin: 0; color: #d1d9e5; font-siz
 .section-axis button { flex: 1; }
 .full-range { width: 100%; accent-color: #b6ef78; }
 .measurement-list { padding-left: 18px; color: #b8c6d8; font-size: 13px; line-height: 1.9; max-height: 170px; overflow: auto; }
+.sidebar-section select { background: #242e3a; border: 1px solid #455365; color: #e2edfa; border-radius: 5px; font-size: 14px; padding: 5px; max-width: 100%; }
+.history-list { max-height: 220px; overflow: auto; }
+.history-row { display: flex; gap: 8px; padding: 10px 0; border-bottom: 1px solid #323d49; }
+.history-row > button:first-child { background: none; color: #d0dbea; border: 0; text-align: left; min-width: 0; flex: 1; font-size: 14px; overflow-wrap: anywhere; }
+.history-row small { display: block; margin-top: 8px; font-size: 12px; color: #8395aa; }

@@ -1,5 +1,15 @@
 # Perubahan
 
+## 1.3.0 — Rilis 3
+
+- STL ASCII/binary dan OBJ dengan satuan sumber yang dapat dikoreksi; seluruh format memakai fitur inspeksi yang sama.
+- Parsing 3MF/STL/OBJ di worker, adapter XML namespace, transfer tekstur tertanam, tahapan pemuatan, dan pembatalan.
+- Riwayat file asli di IndexedDB, opt-in, deduplikasi, buka ulang, hapus satu/semua, dan penanganan kegagalan penyimpanan.
+- Exploded view reversibel dan non-kumulatif; pengukuran menggunakan dimensi asli dan hanya dibuat pada posisi normal.
+- Tes worker sungguhan mencakup model pengguna serta material tekstur dengan namespace.
+
+Validasi: TypeScript, tes lintas format/worker/IndexedDB/exploded view, dan build produksi. Verifikasi visual tetap menunggu izin browser localhost.
+
 ## 1.2.0 — Rilis 2
 
 - Ukur dua titik permukaan, marker dan garis jarak 3D, hapus pengukuran, dan konversi mm/cm/inci.

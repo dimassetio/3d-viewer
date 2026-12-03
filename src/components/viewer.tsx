@@ -7,6 +7,8 @@ import type { SelectionInfo } from '@/lib/model-session';
 import SelectionPanel from './selection-panel';
 import InspectionPanel from './inspection-panel';
 import { defaultSection, type Section, type Unit, type Measurement } from '@/lib/inspection';
+import type { InputUnit } from '@/lib/model';
+import HistoryPanel from './history-panel';
 
 type ActiveModel = ModelInfo & { name: string; bytes: number };
 const count = new Intl.NumberFormat('id-ID');
@@ -41,6 +43,13 @@ export default function Viewer() {
   const [measurements, setMeasurements] = useState<Measurement[]>([]);
   const [pending, setPending] = useState(false);
   const [section, setSection] = useState<Section>({ ...defaultSection });
+  const [inputUnit, setInputUnit] = useState<InputUnit>('mm');
+  const [saveLocal, setSaveLocal] = useState(false);
+  const [historyRevision, setHistoryRevision] = useState(0);
+  const [phase, setPhase] = useState('Membaca file…');
+  const [exploded, setExploded] = useState(0);
+  const sourceFile = useRef<File | null>(null);
+  const abortController = useRef<AbortController | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -62,35 +71,41 @@ export default function Viewer() {
         setFatal('WebGL tidak tersedia. Gunakan browser modern dengan akselerasi hardware aktif.');
       }
     }).catch(() => { if (!cancelled) setFatal('Viewer gagal dimuat. Muat ulang halaman dan coba kembali.'); });
-    return () => { cancelled = true; sequence.current++; instance?.dispose(); engine.current = null; };
+    return () => { cancelled = true; sequence.current++; abortController.current?.abort(); instance?.dispose(); engine.current = null; };
   }, []);
 
-  const loadFile = useCallback(async (file: File) => {
+  const loadFile = useCallback(async (file: File, sourceUnit: InputUnit = inputUnit) => {
     if (!engine.current || !ready) return;
     const ticket = ++sequence.current;
+    abortController.current?.abort();
+    const controller = new AbortController(); abortController.current = controller;
     setError(null);
     setBusy(true);
     try {
-      const { validateFile } = await import('@/lib/viewer-engine');
-      validateFile(file);
-      const buffer = await file.arrayBuffer();
-      // Let React paint the loading state before synchronous XML/mesh parsing.
-      await new Promise(resolve => setTimeout(resolve, 40));
-      if (ticket !== sequence.current || !engine.current) return;
-      const info = engine.current.load(buffer);
+      const { loadLocalModel } = await import('@/lib/model-loader');
+      const parsed = await loadLocalModel(file, sourceUnit, value => { if (ticket === sequence.current) setPhase(value); }, controller.signal);
+      if (ticket !== sequence.current || !engine.current) { const { disposeObject } = await import('@/lib/model'); disposeObject(parsed.root); return; }
+      const info = engine.current.install(parsed);
+      sourceFile.current = file;
+      setExploded(0); setMeasuring(false); engine.current.setMeasureMode(false);
       engine.current.setWireframe(wireframe);
       engine.current.setGrid(grid);
       setModel({ ...info, name: file.name, bytes: file.size });
       setView('perspective');
+      if (saveLocal) {
+        try { const { saveHistory } = await import('@/lib/history'); await saveHistory(file); setHistoryRevision(current => current + 1); }
+        catch { setError('Model berhasil dibuka, tetapi tidak dapat disimpan. Penyimpanan lokal mungkin penuh atau tidak tersedia.'); }
+      }
     } catch (cause) {
       if (ticket !== sequence.current) return;
+      if (cause instanceof DOMException && cause.name === 'AbortError') return;
       const message = cause instanceof Error ? cause.message : '';
       const known = /^(Format |File |Isi file |Arsip |Data XML |Satuan |Model memuat |Dimensi )/.test(message);
-      setError(known ? message : 'File 3MF tidak dapat dibaca. File mungkin rusak atau menggunakan fitur yang belum didukung.');
+      setError(known ? message : 'File model tidak dapat dibaca. File mungkin rusak atau menggunakan fitur yang belum didukung.');
     } finally {
       if (ticket === sequence.current) setBusy(false);
     }
-  }, [ready, grid, wireframe]);
+  }, [ready, grid, wireframe, inputUnit, saveLocal]);
 
   const openExample = async () => {
     if (!ready || busy) return;
@@ -119,6 +134,7 @@ export default function Viewer() {
     setModel(current => current ? { ...current, objects: current.objects.map(object => ({ ...object, visible: visibility.get(object.id) ?? object.visible })) } : null);
   };
   const visibleCount = model?.objects.filter(object => object.visible).length ?? 0;
+  const cancelLoad = () => { sequence.current++; abortController.current?.abort(); setBusy(false); };
   const capture = async () => {
     try {
       const canvas = await engine.current?.capture();
@@ -144,7 +160,7 @@ export default function Viewer() {
           onDragEnter={event => { event.preventDefault(); if (event.dataTransfer.types.includes('Files')) { dragDepth.current++; setDragging(true); } }}
           onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = ready && !busy ? 'copy' : 'none'; }}
           onDragLeave={event => { event.preventDefault(); dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false); }}
-          onDrop={event => { event.preventDefault(); dragDepth.current = 0; setDragging(false); if (!ready || busy) return; if (event.dataTransfer.files.length !== 1) { setError('Pilih satu file .3mf setiap kali upload.'); return; } void loadFile(event.dataTransfer.files[0]); }}>
+          onDrop={event => { event.preventDefault(); dragDepth.current = 0; setDragging(false); if (!ready || busy) return; if (event.dataTransfer.files.length !== 1) { setError('Pilih satu file model setiap kali upload.'); return; } void loadFile(event.dataTransfer.files[0]); }}>
 
           <div className="viewport-heading"><span className="workspace-icon"><Box size={16} /></span><div><h1>Ruang model</h1><p>{model ? model.name : 'Bawa ide Anda ke dalam dimensi baru'}</p></div></div>
           <button className="icon-button panel-toggle" aria-label={panelOpen ? 'Tutup panel model' : 'Buka panel model'} aria-expanded={panelOpen} onClick={() => setPanelOpen(!panelOpen)}>{panelOpen ? <PanelRightClose size={19} /> : <PanelRightOpen size={19} />}</button>
@@ -154,16 +170,16 @@ export default function Viewer() {
             <div className="model-emblem"><div className="emblem-ring ring-one" /><div className="emblem-ring ring-two" /><Box size={60} strokeWidth={1} /><span className="emblem-spark" /></div>
             <span className="eyebrow">IDE ANDA. PERSPEKTIF BARU.</span>
             <h2>Setiap model punya cerita.<br /><span>Lihat dari semua sisi.</span></h2>
-            <p>Upload file 3MF dan jelajahi setiap detailnya<br className="desktop-break" /> dalam ruang 3D interaktif.</p>
-            <button className="button button-primary large" disabled={!ready} onClick={() => input.current?.click()}><Upload size={17} /> {ready ? 'Pilih file 3MF' : 'Menyiapkan viewer…'}</button>
+            <p>Upload file 3MF, STL, atau OBJ dan jelajahi setiap detailnya<br className="desktop-break" /> dalam ruang 3D interaktif.</p>
+            <button className="button button-primary large" disabled={!ready} onClick={() => input.current?.click()}><Upload size={17} /> {ready ? 'Pilih file model' : 'Menyiapkan viewer…'}</button>
             <span className="drop-hint">atau tarik dan lepas file di sini <span>·</span> Maks. 50 MB</span>
             <div className="example-divider"><span />BELUM PUNYA MODEL?<span /></div>
             <button className="example-card" disabled={!ready} onClick={() => void openExample()}><span className="example-thumbnail"><img src="/images/preview_spiral_book_stand.png" alt="" /></span><span><strong>Coba model contoh</strong><small>Spiral book stand <span>·</span> 3MF</small></span><FolderOpen size={18} /></button>
           </div>}
 
           {fatal && <div className="fatal-state" role="alert"><AlertCircle size={30} /><h2>Viewer belum tersedia</h2><p>{fatal}</p><button className="button button-secondary" onClick={() => window.location.reload()}>Muat ulang</button></div>}
-          {busy && <div className="loading-overlay" role="status"><LoaderCircle size={30} className="spin" /><strong>Menyiapkan model Anda</strong><span>Membaca geometri dan material…</span></div>}
-          {dragging && <div className="drop-overlay"><Upload size={40} /><h2>Lepaskan model Anda di sini</h2><p>Satu file .3mf, maksimum 50 MB</p></div>}
+          {busy && <div className="loading-overlay" role="status"><LoaderCircle size={30} className="spin" /><strong>Menyiapkan model Anda</strong><span>{phase}</span><button className="button button-secondary" onClick={cancelLoad}>Batalkan pemuatan</button></div>}
+          {dragging && <div className="drop-overlay"><Upload size={40} /><h2>Lepaskan model Anda di sini</h2><p>Satu file 3MF, STL, atau OBJ, maksimum 50 MB</p></div>}
           {error && <div className="error-toast" role="alert"><AlertCircle size={19} /><span>{error}</span><button aria-label="Tutup pesan kesalahan" onClick={() => setError(null)}><X size={16} /></button></div>}
           {model && !fatal && <div className="view-cube" aria-label="Pilihan sudut pandang"><span className="eyebrow">SUDUT PANDANG</span><div>{views.map(option => <button key={option.id} disabled={!usable} className={view === option.id ? 'active' : ''} title={option.label} aria-label={`Tampak ${option.label.toLowerCase()}`} onClick={() => switchView(option.id)}>{option.short}</button>)}</div></div>}
 
@@ -177,23 +193,27 @@ export default function Viewer() {
 
         <aside className={`sidebar ${panelOpen ? 'sidebar-open' : ''}`} aria-label="Panel model">
           <div className="sidebar-heading"><h2>Panel model</h2><Layers3 size={17} /><button className="icon-button close-panel" aria-label="Tutup panel" onClick={() => setPanelOpen(false)}><X size={18} /></button></div>
-          <section className="sidebar-section"><div className="section-title"><h3>FILE AKTIF</h3>{model && <span className="file-type">3MF</span>}</div>
+          <section className="sidebar-section"><div className="section-title"><h3>FILE AKTIF</h3>{model && <span className="file-type">{model.name.split('.').pop()?.toUpperCase()}</span>}</div>
             {model ? <div className="active-file"><span className="file-icon"><FileBox size={22} /></span><div><strong title={model.name}>{model.name}</strong><small>{bytes(model.bytes)} <span>·</span> File lokal</small></div><Check size={16} className="success-icon" /></div> : <div className="no-file"><FileBox size={27} strokeWidth={1.3} /><p>Belum ada model</p><span>Model yang Anda buka akan tampil di sini.</span></div>}
-            <button className="button button-secondary full" disabled={!ready || busy} onClick={() => input.current?.click()}><Upload size={15} />{model ? 'Ganti model' : 'Upload file .3mf'}</button>
+            <button className="button button-secondary full" disabled={!ready || busy} onClick={() => input.current?.click()}><Upload size={15} />{model ? 'Ganti model' : 'Upload 3MF / STL / OBJ'}</button>
+            <label className="checkbox-label"><input type="checkbox" checked={saveLocal} onChange={event => setSaveLocal(event.target.checked)} />Simpan di perangkat ini</label>
+            {model && !/\.3mf$/i.test(model.name) && <><label className="field-label" htmlFor="input-unit">Satuan file STL/OBJ</label><select id="input-unit" disabled={!usable} value={inputUnit} onChange={event => { const value = event.target.value as InputUnit; setInputUnit(value); if (sourceFile.current) void loadFile(sourceFile.current, value); }}><option value="mm">Milimeter (default)</option><option value="cm">Sentimeter</option><option value="in">Inci</option></select><p className="helper-text">Mengganti satuan membaca ulang file asli dan mereset perubahan preview.</p></>}
           </section>
 
           <section className="sidebar-section model-information"><div className="section-title"><h3>INFORMASI MODEL</h3><Box size={14} /></div><dl><div><dt>Objek</dt><dd>{model ? count.format(model.objects.length) : '—'}</dd></div><div><dt>Segitiga</dt><dd>{model ? count.format(model.triangles) : '—'}</dd></div><div><dt>Ukuran file</dt><dd>{model ? bytes(model.bytes) : '—'}</dd></div></dl><div className="dimensions-label">Dimensi <span>mm · X × Y × Z</span></div><div className="dimension-values">{['X', 'Y', 'Z'].map((axis, index) => <div key={axis}><span className={`dimension-${axis.toLowerCase()}`}>{axis}</span><strong>{model ? model.dimensions[index].toLocaleString('id-ID', { maximumFractionDigits: 2 }) : '—'}</strong></div>)}</div></section>
 
           <section className="sidebar-section objects-section"><button className="section-title object-disclosure" aria-expanded={objectsOpen} onClick={() => setObjectsOpen(!objectsOpen)}><h3>DAFTAR OBJEK <span className="object-count">{model?.objects.length ?? 0}</span></h3>{objectsOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>{objectsOpen && (model ? <div className="objects-list">{model.objects.map(object => <div key={object.id} className={`object-row ${!object.visible ? 'object-hidden' : ''} ${selection?.id === object.id ? 'object-selected' : ''}`}><Box size={16} /><button className="object-select" disabled={!usable} aria-label={`Pilih ${object.name}`} aria-pressed={selection?.id === object.id} onClick={() => engine.current?.select(object.id)}>{object.name}<small>{count.format(object.triangles)} segitiga</small></button><button disabled={!usable} title={object.visible ? 'Sembunyikan objek' : 'Tampilkan objek'} aria-label={`${object.visible ? 'Sembunyikan' : 'Tampilkan'} ${object.name}`} aria-pressed={object.visible} onClick={() => toggleObject(object.id, !object.visible)}>{object.visible ? <Eye size={17} /> : <EyeOff size={17} />}</button></div>)}</div> : <div className="objects-empty"><Layers3 size={25} strokeWidth={1.2} /><p>Belum ada objek untuk ditampilkan</p></div>)}</section>
           <SelectionPanel selection={selection} disabled={!usable} onColor={color => engine.current?.setColor(color)} onReset={all => engine.current?.resetColor(all)} onFocus={() => { engine.current?.focusSelected(); syncVisibility(); }} onIsolate={() => { engine.current?.isolateSelected(); syncVisibility(); }} onShowAll={() => { engine.current?.showAll(); syncVisibility(); }} />
-          <InspectionPanel disabled={!usable} selection={selection} unit={unit} onUnit={value => { setUnit(value); engine.current?.setUnit(value); }} measuring={measuring} onMeasuring={value => { setMeasuring(value); engine.current?.setMeasureMode(value); }} measurements={measurements} pending={pending} onClear={() => engine.current?.clearMeasurements()} section={section} onSection={value => { setSection(value); engine.current?.setSection(value); }} onCapture={() => void capture()} />
+          <section className="sidebar-section"><div className="section-title"><h3>EXPLODED VIEW</h3></div><label className="field-label" htmlFor="explode-amount">Pemisahan komponen: {exploded}%</label><input id="explode-amount" className="full-range" type="range" min="0" max="100" value={exploded} disabled={!usable || (model?.objects.length ?? 0) < 2} onChange={event => { const value = Number(event.target.value); setExploded(value); if (value > 0) setMeasuring(false); engine.current?.setExploded(value / 100); }} /><button className="text-button" disabled={!usable || !exploded} onClick={() => { setExploded(0); engine.current?.setExploded(0); }}>Reset posisi komponen</button><p className="helper-text">{(model?.objects.length ?? 0) < 2 ? 'Memerlukan model dengan minimal dua objek terpisah.' : 'Pengukuran baru dinonaktifkan selama komponen terpisah. Dimensi tetap berdasarkan model asli.'}</p></section>
+          <InspectionPanel disabled={!usable} selection={selection} unit={unit} onUnit={value => { setUnit(value); engine.current?.setUnit(value); }} measuring={measuring} onMeasuring={value => { if (exploded) { setError('Reset exploded view sebelum membuat pengukuran.'); return; } setMeasuring(value); engine.current?.setMeasureMode(value); }} measurements={measurements} pending={pending} onClear={() => engine.current?.clearMeasurements()} section={section} onSection={value => { setSection(value); engine.current?.setSection(value); }} onCapture={() => void capture()} />
+          <HistoryPanel disabled={!ready || busy} revision={historyRevision} onOpen={file => void loadFile(file)} onError={setError} />
 
-          <div className="sidebar-footer"><div className="privacy-note"><ShieldCheck size={19} /><div><strong>Model Anda tetap milik Anda.</strong><p>File diproses di browser, tanpa upload ke server. Pilih ulang file setelah refresh.</p></div></div><a href="https://threejs.org/docs/pages/ThreeMFLoader.html" target="_blank" rel="noreferrer" className="format-note">Mendukung geometri & material 3MF <Maximize2 size={12} /></a></div>
+          <div className="sidebar-footer"><div className="privacy-note"><ShieldCheck size={19} /><div><strong>Model Anda tetap milik Anda.</strong><p>File diproses di browser, tanpa upload ke server. Penyimpanan lokal hanya jika Anda memilihnya.</p></div></div><a href="https://threejs.org/docs/pages/ThreeMFLoader.html" target="_blank" rel="noreferrer" className="format-note">Mendukung geometri & material 3MF <Maximize2 size={12} /></a></div>
         </aside>
       </main>
 
       <footer className="app-footer"><div className="interaction-hints"><span><MousePointer2 size={13} /><b>Putar</b> Klik kiri + geser</span><span><Move size={13} /><b>Geser</b> Klik kanan + geser</span><span><ZoomIn size={13} /><b>Zoom</b> Scroll</span></div><div className="status"><span className={`status-dot ${busy ? 'working' : fatal ? 'failed' : ''}`} /><span>{fatal ? 'Viewer tidak tersedia' : busy ? 'Memproses model' : model ? `${visibleCount}/${model.objects.length} objek terlihat` : ready ? 'Siap menjelajah' : 'Memuat viewer'}</span><span className="footer-separator" /><span>Three.js</span></div></footer>
-      <input className="sr-only" ref={input} type="file" accept=".3mf" aria-label="Pilih file model 3MF" onChange={event => { const file = event.target.files?.[0]; if (file) void loadFile(file); event.target.value = ''; }} />
+      <input className="sr-only" ref={input} type="file" accept=".3mf,.stl,.obj" aria-label="Pilih file model 3MF, STL, atau OBJ" onChange={event => { const file = event.target.files?.[0]; if (file) void loadFile(file); event.target.value = ''; }} />
     </div>
   );
 }

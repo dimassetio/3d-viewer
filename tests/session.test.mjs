@@ -74,3 +74,18 @@ test('clipping survives recolor and reset, and original face side returns when d
   assert.equal(material.clippingPlanes.length, 0);
   assert.equal(material.side, originalSide);
 });
+
+test('exploded view is reversible, non-cumulative and preserves dimensions', () => {
+  const { session } = setup();
+  session.select('mesh-0');
+  const dims = session.selection().dimensions;
+  const before = session.meshes.get('mesh-0').position.clone();
+  session.explode(.5);
+  const exploded = session.meshes.get('mesh-0').position.clone();
+  assert.ok(exploded.distanceTo(before) > 0);
+  session.explode(.5);
+  assert.ok(session.meshes.get('mesh-0').position.distanceTo(exploded) < 1e-9);
+  assert.deepEqual(session.selection().dimensions, dims);
+  session.explode(0);
+  assert.deepEqual(session.meshes.get('mesh-0').position.toArray(), before.toArray());
+});

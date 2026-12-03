@@ -17,14 +17,28 @@ export class ModelSession {
   wireframe = false;
   private clippingPlanes: THREE.Plane[] = [];
   private baseSides = new WeakMap<THREE.Material, THREE.Side>();
+  private basePositions = new Map<string, THREE.Vector3>();
+  private baseDimensions = new Map<string, [number, number, number]>();
+  private baseCenters = new Map<string, THREE.Vector3>();
+  private center: THREE.Vector3;
+  private span: number;
 
   readonly root: THREE.Group;
   constructor(root: THREE.Group) {
     this.root = root;
+    root.updateMatrixWorld(true);
+    const bounds = new THREE.Box3().setFromObject(root);
+    this.center = bounds.getCenter(new THREE.Vector3());
+    this.span = bounds.getSize(new THREE.Vector3()).length();
     root.traverse(object => {
       if (!(object instanceof THREE.Mesh)) return;
       const id = object.userData.viewerId ?? object.uuid;
       this.meshes.set(id, object);
+      this.basePositions.set(id, object.position.clone());
+      const box = new THREE.Box3().setFromObject(object);
+      this.baseCenters.set(id, box.getCenter(new THREE.Vector3()));
+      const size = box.getSize(new THREE.Vector3());
+      this.baseDimensions.set(id, [size.x, size.z, size.y]);
       this.originalMaterials.set(id, object.material);
       for (const material of Array.isArray(object.material) ? object.material : [object.material]) this.baseSides.set(material, material.side);
     });
@@ -38,8 +52,7 @@ export class ModelSession {
   selection(): SelectionInfo | null {
     const mesh = this.selectedId ? this.meshes.get(this.selectedId) : null;
     if (!mesh || !this.selectedId) return null;
-    const size = new THREE.Box3().setFromObject(mesh).getSize(new THREE.Vector3());
-    return { id: this.selectedId, name: mesh.name || `Objek ${[...this.meshes.keys()].indexOf(this.selectedId) + 1}`, color: this.colors.get(this.selectedId) ?? null, dimensions: [size.x, size.z, size.y] };
+    return { id: this.selectedId, name: mesh.name || `Objek ${[...this.meshes.keys()].indexOf(this.selectedId) + 1}`, color: this.colors.get(this.selectedId) ?? null, dimensions: this.baseDimensions.get(this.selectedId)! };
   }
 
   setColor(id: string, hex: string) {
@@ -106,5 +119,26 @@ export class ModelSession {
   isolate(id: string) { for (const [key, mesh] of this.meshes) mesh.visible = key === id; }
   showAll() { for (const mesh of this.meshes.values()) mesh.visible = true; }
   visibility() { return [...this.meshes].map(([id, mesh]) => ({ id, visible: mesh.visible })); }
-  restore() { this.resetColors(); this.selectedId = null; }
+  explode(amount: number) {
+    const factor = THREE.MathUtils.clamp(amount, 0, 1);
+    for (const [id, mesh] of this.meshes) mesh.position.copy(this.basePositions.get(id)!);
+    this.root.updateMatrixWorld(true);
+    const movable = [...this.meshes].filter(([, mesh]) => {
+      let parent = mesh.parent;
+      while (parent && parent !== this.root) { if (parent instanceof THREE.Mesh) return false; parent = parent.parent; }
+      return true;
+    });
+    if (movable.length < 2 || factor === 0) return;
+    movable.forEach(([id, mesh], index) => {
+      const baseCenter = this.baseCenters.get(id)!;
+      const direction = baseCenter.clone().sub(this.center);
+      if (direction.lengthSq() < 1e-10) direction.set(Math.cos(index * 2 * Math.PI / movable.length), 0, Math.sin(index * 2 * Math.PI / movable.length));
+      const delta = direction.normalize().multiplyScalar(this.span * factor * .75);
+      const localStart = mesh.parent!.worldToLocal(baseCenter.clone());
+      const localEnd = mesh.parent!.worldToLocal(baseCenter.clone().add(delta));
+      mesh.position.copy(this.basePositions.get(id)!).add(localEnd.sub(localStart));
+    });
+    this.root.updateMatrixWorld(true);
+  }
+  restore() { this.explode(0); this.resetColors(); this.selectedId = null; }
 }
