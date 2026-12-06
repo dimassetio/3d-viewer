@@ -301,10 +301,14 @@ export class AssemblyEngine {
       if (!mesh) return null;
       item.wrapper.updateMatrixWorld(true);
       const faces = flatFaces(mesh, minJointArea(mesh));
-      const first = faces[0];
-      if (!first) return null;
-      const second = faces.find(face => face.normal.dot(first.normal) < -.98);
-      return second ? { first, second } : null;
+      let best: { first: (typeof faces)[number]; second: (typeof faces)[number] } | null = null, score = 0;
+      faces.forEach((first, i) => faces.slice(i + 1).forEach(second => {
+        const size = Math.min(first.area, second.area);
+        if (first.normal.dot(second.normal) < -.98 && size > score) { score = size; best = { first, second }; }
+      }));
+      if (!best) return null;
+      const { first, second } = best as { first: (typeof faces)[number]; second: (typeof faces)[number] };
+      return first.area >= second.area ? { first, second } : { first: second, second: first };
     };
     const ea = ends(a), eb = ends(b);
     if (!ea || !eb) { this.onNotice?.('Tidak ditemukan dua ujung datar yang berlawanan pada kedua model. Pilih bidang sambung secara manual.'); return false; }

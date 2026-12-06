@@ -108,17 +108,17 @@ export default function Viewer() {
     }
   }, [ready, grid, wireframe, inputUnit, saveLocal]);
 
-  const openExample = async () => {
+  const openExample = async (name = 'spiral_book_stand_A1.3mf') => {
     if (!ready || busy) return;
     const ticket = ++sequence.current;
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch('/models/spiral_book_stand_A1.3mf');
+      const response = await fetch(`/models/${name}`);
       if (!response.ok) throw new Error('Contoh tidak tersedia.');
       const data = await response.blob();
       if (ticket !== sequence.current) return;
-      await loadFile(new File([data], 'spiral_book_stand_A1.3mf'));
+      await loadFile(new File([data], name));
     } catch {
       if (ticket === sequence.current) { setError('Model contoh gagal dibuka. Coba kembali.'); setBusy(false); }
     }
@@ -195,6 +195,9 @@ export default function Viewer() {
             <span className="drop-hint">atau tarik dan lepas file di sini <span>·</span> Maks. 50 MB</span>
             <div className="example-divider"><span />BELUM PUNYA MODEL?<span /></div>
             <button className="example-card" disabled={!ready} onClick={() => void openExample()}><span className="example-thumbnail"><img src="/images/preview_spiral_book_stand.png" alt="" /></span><span><strong>Coba model contoh</strong><small>Spiral book stand <span>·</span> 3MF</small></span><FolderOpen size={18} /></button>
+<button className="example-card" disabled={!ready} onClick={() => void openExample('Spiral_Book_Stand_V1.3mf')}><span className="example-thumbnail"><img src="/images/preview_spiral_book_stand.png" alt="" /></span><span><strong>Spiral Book Stand V1</strong><small>Unit sambung <span>·</span> 3MF</small></span><FolderOpen size={18} /></button>
+<button className="example-card" disabled={!ready} onClick={() => void openExample('Spiral_Book_Stand_V2.3mf')}><span className="example-thumbnail"><img src="/images/preview_spiral_book_stand.png" alt="" /></span><span><strong>Spiral Book Stand V2</strong><small>Unit sambung + kaki <span>·</span> 3MF</small></span><FolderOpen size={18} /></button>
+
           </div>}
 
           {fatal && <div className="fatal-state" role="alert"><AlertCircle size={30} /><h2>Viewer belum tersedia</h2><p>{fatal}</p><button className="button button-secondary" onClick={() => window.location.reload()}>Muat ulang</button></div>}

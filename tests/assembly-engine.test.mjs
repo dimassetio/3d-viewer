@@ -21,8 +21,8 @@ function makeEngine() {
 }
 const settle = engine => { for (let i = 0; i < 600 && engine.tween; i++) engine.stepTween(); };
 
-test('auto joint + attach seats the pin in the socket without the two units touching', () => {
-  const bytes = readFileSync(new URL('../public/models/spiral_book_stand_A1_3arch_link.3mf', import.meta.url));
+for (const file of ['Spiral_Book_Stand_V1.3mf', 'Spiral_Book_Stand_V2.3mf', 'spiral_book_stand_A1_3arch_link.3mf']) test(`auto joint + attach seats the pin in the socket without the two units touching: ${file}`, () => {
+  const bytes = readFileSync(new URL(`../public/models/${file}`, import.meta.url));
   const load = () => parseModel(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
   const engine = makeEngine();
   try {

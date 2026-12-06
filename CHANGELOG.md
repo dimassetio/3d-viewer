@@ -1,5 +1,11 @@
 # Perubahan
 
+## 1.5.3 — Model bawaan V1 dan V2
+
+- Spiral Book Stand V1 dan V2 tersedia sebagai model contoh (viewer tunggal dan ruang rakit: V1+V1, V2+V2, V1+V2).
+- "Cari sambungan otomatis" kini memilih pasangan bidang berlawanan terbesar, sehingga alas kaki V2 tidak salah dipilih.
+- Tes rakit mencakup V1 dan V2: cari otomatis, tempel tanpa tabrakan, lepas 60 mm.
+
 ## 1.5.2 — Pemilihan bidang sambung lebih aman
 
 - Bidang kecil pada permukaan melengkung ditolak sebagai bidang sambung, sehingga "Tempelkan" tidak lagi menyatukan dua titik di tengah tabung.

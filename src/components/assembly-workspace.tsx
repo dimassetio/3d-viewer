@@ -6,7 +6,11 @@ import type { AssemblyEngine, AssemblyState, Slot, TransformMode } from '@/lib/a
 import { downloadCanvas } from '@/lib/view-utils';
 
 const SLOTS: Slot[] = ['A', 'B'];
-const EXAMPLE = '/models/spiral_book_stand_A1_3arch_link.3mf';
+const EXAMPLES = [
+  { label: 'V1 + V1', files: ['Spiral_Book_Stand_V1.3mf', 'Spiral_Book_Stand_V1.3mf'] },
+  { label: 'V2 + V2', files: ['Spiral_Book_Stand_V2.3mf', 'Spiral_Book_Stand_V2.3mf'] },
+  { label: 'V1 + V2', files: ['Spiral_Book_Stand_V1.3mf', 'Spiral_Book_Stand_V2.3mf'] },
+];
 const empty: AssemblyState = { loaded: { A: false, B: false }, names: { A: '', B: '' }, anchors: { A: false, B: false }, selected: null, picking: null, status: { state: 'none', distance: 0, angle: 0 }, collision: true, colliding: false };
 const number = (value: number, digits = 1) => value.toLocaleString('id-ID', { maximumFractionDigits: digits });
 
@@ -61,12 +65,14 @@ export default function AssemblyWorkspace() {
     } finally { if (ticket === sequence.current[slot]) setBusy(current => ({ ...current, [slot]: false })); }
   }, []);
 
-  const loadExample = async () => {
+  const loadExample = async (files: string[]) => {
     try {
-      const response = await fetch(EXAMPLE);
-      if (!response.ok) throw new Error('missing');
-      const blob = await response.blob();
-      await Promise.all(SLOTS.map(slot => loadFile(slot, new File([blob], 'spiral_book_stand_A1_3arch_link.3mf'))));
+      const blobs = await Promise.all(files.map(async name => {
+        const response = await fetch(`/models/${name}`);
+        if (!response.ok) throw new Error('missing');
+        return response.blob();
+      }));
+      await Promise.all(SLOTS.map((slot, i) => loadFile(slot, new File([blobs[i]], files[i]))));
     } catch { setError('Model contoh gagal dibuka. Coba kembali.'); }
   };
 
@@ -87,7 +93,7 @@ export default function AssemblyWorkspace() {
     <section className="viewport assembly-stage" aria-label="Ruang rakit dua model">
       <div className="viewport-heading"><span className="workspace-icon"><Link2 size={16} /></span><div><h1>Ruang rakit</h1><p>{both ? `${state.names.A} + ${state.names.B}` : 'Buka dua model untuk mencoba pasang dan lepas'}</p></div></div>
       <div className="canvas-mount" ref={mount} />
-      {!both && !working && !fatal && <div className="assembly-hint"><Link2 size={34} strokeWidth={1.2} /><strong>Satu ruang, dua model</strong><span>Muat model A dan B di panel kanan, lalu geser atau putar salah satunya untuk mencoba sambungan.</span><button className="button button-primary" disabled={!ready} onClick={() => void loadExample()}><FolderOpen size={16} />Muat 2 unit sambung contoh</button></div>}
+      {!both && !working && !fatal && <div className="assembly-hint"><Link2 size={34} strokeWidth={1.2} /><strong>Satu ruang, dua model</strong><span>Muat model A dan B di panel kanan, lalu geser atau putar salah satunya untuk mencoba sambungan.</span>{EXAMPLES.map(example => <button key={example.label} className="button button-primary" disabled={!ready} onClick={() => void loadExample(example.files)}><FolderOpen size={16} />Muat {example.label}</button>)}</div>}
       {fatal && <div className="fatal-state" role="alert"><AlertCircle size={30} /><h2>Ruang rakit belum tersedia</h2><p>{fatal}</p><button className="button button-secondary" onClick={() => window.location.reload()}>Muat ulang</button></div>}
       {working && <div className="loading-overlay" role="status"><LoaderCircle size={30} className="spin" /><strong>Menyiapkan model Anda</strong><span>{phase}</span></div>}
       {error && <div className="error-toast" role="alert"><AlertCircle size={19} /><span>{error}</span><button aria-label="Tutup pesan kesalahan" onClick={() => setError(null)}><X size={16} /></button></div>}
