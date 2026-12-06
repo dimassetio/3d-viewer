@@ -11,7 +11,7 @@ const EXAMPLES = [
   { label: 'V2 + V2', files: ['Spiral_Book_Stand_V2.3mf', 'Spiral_Book_Stand_V2.3mf'] },
   { label: 'V1 + V2', files: ['Spiral_Book_Stand_V1.3mf', 'Spiral_Book_Stand_V2.3mf'] },
 ];
-const empty: AssemblyState = { loaded: { A: false, B: false }, names: { A: '', B: '' }, anchors: { A: false, B: false }, selected: null, picking: null, status: { state: 'none', distance: 0, angle: 0 }, collision: true, colliding: false };
+const empty: AssemblyState = { loaded: { A: false, B: false }, names: { A: '', B: '' }, anchors: { A: false, B: false }, selected: null, picking: null, status: { state: 'none', distance: 0, angle: 0 }, collision: false, colliding: false };
 const number = (value: number, digits = 1) => value.toLocaleString('id-ID', { maximumFractionDigits: digits });
 
 export default function AssemblyWorkspace() {
@@ -129,8 +129,6 @@ export default function AssemblyWorkspace() {
           <button className={`button ${mode === 'translate' ? 'button-primary' : 'button-secondary'}`} aria-pressed={mode === 'translate'} disabled={!usable} onClick={() => { setMode('translate'); engine.current?.setMode('translate'); }}><Move3d size={15} />Geser</button>
           <button className={`button ${mode === 'rotate' ? 'button-primary' : 'button-secondary'}`} aria-pressed={mode === 'rotate'} disabled={!usable} onClick={() => { setMode('rotate'); engine.current?.setMode('rotate'); }}><Rotate3d size={15} />Putar</button>
         </div>
-        <label className="check-row"><input type="checkbox" checked={state.collision} onChange={event => engine.current?.setCollision(event.target.checked)} /><span>Mode tabrakan <small>model tidak bisa saling menembus</small></span></label>
-        {state.collision && state.colliding && <p className="helper-text collision-note">Model saling bersentuhan. Geser menjauh untuk melepas.</p>}
       </section>
 
       <section className="sidebar-section">

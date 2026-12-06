@@ -1,5 +1,10 @@
 # Perubahan
 
+## 1.5.4 — Mode tabrakan dinonaktifkan
+
+- Mode tabrakan dimatikan dan dihapus dari panel karena berat di perangkat yang lebih lemah. Model kini bisa saling menembus saat digeser.
+- Struktur BVH tidak lagi dibangun saat model dimuat. Kode lengkap diarsipkan pada tag git `archive/collision-mode`.
+
 ## 1.5.3 — Model bawaan V1 dan V2
 
 - Spiral Book Stand V1 dan V2 tersedia sebagai model contoh (viewer tunggal dan ruang rakit: V1+V1, V2+V2, V1+V2).

@@ -99,4 +99,4 @@ Setiap rilis memiliki commit terpisah dan telah diperiksa dengan TypeScript, tes
 
 ## Ruang rakit (dua model dalam satu scene)
 
-Klik **Rakit dua model** di bilah atas. Buka model A dan B (atau **Muat 2 unit sambung contoh**), klik model untuk memilihnya, lalu geser/putar dengan gizmo. Untuk mencoba sambungan: **Pilih bidang sambung** pada tiap model (misalnya cincin di pangkal pin dan cincin di mulut soket), lalu **Tempelkan** atau **Lepaskan**. Tidak ada deteksi tabrakan; hasilnya simulasi visual.
+Klik **Rakit dua model** di bilah atas. Buka model A dan B (atau tombol **Muat V1 + V1 / V2 + V2 / V1 + V2**), klik model untuk memilihnya, lalu geser/putar dengan gizmo. Untuk mencoba sambungan: **Pilih bidang sambung** pada tiap model (misalnya cincin di pangkal pin dan cincin di mulut soket), lalu **Tempelkan** atau **Lepaskan**. Tidak ada deteksi tabrakan; hasilnya simulasi visual.

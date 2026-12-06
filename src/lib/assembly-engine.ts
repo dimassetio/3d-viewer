@@ -41,7 +41,8 @@ export class AssemblyEngine {
   private selectionBox = new THREE.BoxHelper(new THREE.Group(), 0xb6ef78);
   private raycaster = new THREE.Raycaster();
   private pointerStart: { x: number; y: number; id: number } | null = null;
-  private collision = true;
+  /** Disabled by default and not exposed in the UI (too heavy on weaker devices); archived as git tag archive/collision-mode. */
+  private collision = false;
   private colliding = false;
   private lastValid: Pose | null = null;
   private tween: { slot: Slot; target: Pose } | null = null;
@@ -119,6 +120,7 @@ export class AssemblyEngine {
   private overlaps(slot: Slot): boolean {
     const a = this.items.get(slot), b = this.items.get(slot === 'A' ? 'B' : 'A');
     if (!a || !b) return false;
+    for (const item of [a, b]) if (!item.bvhs.length) item.model.traverse(object => { if (object instanceof THREE.Mesh) item.bvhs.push({ mesh: object, bvh: new MeshBVH(object.geometry) }); });
     a.wrapper.updateMatrixWorld(true); b.wrapper.updateMatrixWorld(true);
     const toB = new THREE.Matrix4();
     for (const x of a.bvhs) for (const y of b.bvhs) {
@@ -217,9 +219,7 @@ export class AssemblyEngine {
     const wrapper = new THREE.Group();
     wrapper.add(root);
     this.scene.add(wrapper);
-    const bvhs: Item['bvhs'] = [];
-    root.traverse(object => { if (object instanceof THREE.Mesh) bvhs.push({ mesh: object, bvh: new MeshBVH(object.geometry) }); });
-    this.items.set(slot, { wrapper, model: root, info, name, anchor: null, marker: null, bvhs });
+    this.items.set(slot, { wrapper, model: root, info, name, anchor: null, marker: null, bvhs: [] });
     this.layout(slot);
     this.select(slot);
     this.fit();
