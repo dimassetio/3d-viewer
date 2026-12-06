@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Box, Upload, ChevronDown, ChevronRight, Check, Layers3, Scan, RotateCcw, Grid2X2, Network, Eye, EyeOff, X, MousePointer2, Move, ZoomIn, ShieldCheck, FileBox, LoaderCircle, AlertCircle, PanelRightClose, PanelRightOpen, FolderOpen, Maximize2 } from 'lucide-react';
+import { Box, Link2, Upload, ChevronDown, ChevronRight, Check, Layers3, Scan, RotateCcw, Grid2X2, Network, Eye, EyeOff, X, MousePointer2, Move, ZoomIn, ShieldCheck, FileBox, LoaderCircle, AlertCircle, PanelRightClose, PanelRightOpen, FolderOpen, Maximize2 } from 'lucide-react';
 import type { ViewerEngine, ModelInfo, View } from '@/lib/viewer-engine';
 import type { SelectionInfo } from '@/lib/model-session';
 import SelectionPanel from './selection-panel';
@@ -21,7 +21,7 @@ const views: { id: View; label: string; short: string }[] = [
   { id: 'side', label: 'Samping', short: 'S' },
 ];
 
-export default function Viewer() {
+export default function Viewer({ onAssemble }: { onAssemble?: () => void }) {
   const mount = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const engine = useRef<ViewerEngine | null>(null);
@@ -171,7 +171,7 @@ export default function Viewer() {
       <header className="app-header">
         <a className="brand" href="/" aria-label="Forma beranda"><span className="brand-symbol"><Box size={23} strokeWidth={1.6} /></span><span>forma<span className="brand-period">.</span></span></a>
         <span className="header-divider" /><div className="product-name">3D Viewer <span className="version-badge">BETA</span></div>
-        <div className="header-right"><span className="local-label"><ShieldCheck size={15} /> Diproses di perangkat Anda</span><button className="button button-primary header-upload" disabled={!ready || busy} onClick={() => input.current?.click()}><Upload size={16} /> Upload model</button></div>
+        <div className="header-right"><span className="local-label"><ShieldCheck size={15} /> Diproses di perangkat Anda</span>{onAssemble && <button className="button button-secondary header-upload" onClick={onAssemble}><Link2 size={16} /> Rakit dua model</button>}<button className="button button-primary header-upload" disabled={!ready || busy} onClick={() => input.current?.click()}><Upload size={16} /> Upload model</button></div>
       </header>
 
       <main className="workspace">

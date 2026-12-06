@@ -141,6 +141,10 @@ export default function AssemblyWorkspace() {
         </div>
         <p className="helper-text">Klik model untuk memilih, lalu tarik panah atau cincin. Untuk menempelkan, tandai bidang sambung di kedua model (bidang kecil pada permukaan melengkung ditolak) atau pakai pencarian otomatis untuk unit sambung.</p>
       </section>
+      <section className="sidebar-section">
+        <button className="button button-secondary full" disabled={!usable || !(state.loaded.A || state.loaded.B)} onClick={() => void capture()}><Camera size={15} />Simpan gambar PNG</button>
+        <p className="helper-text">Gambar menyertakan kedua model sesuai posisi dan sudut kamera saat ini.</p>
+      </section>
     </aside>
   </div>;
 }
