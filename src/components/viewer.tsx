@@ -9,8 +9,7 @@ import InspectionPanel from './inspection-panel';
 import { defaultSection, type Section, type Unit, type Measurement } from '@/lib/inspection';
 import type { InputUnit } from '@/lib/model';
 import HistoryPanel from './history-panel';
-import { createPortal } from 'react-dom';
-import { downloadCanvas } from '@/lib/comparison';
+import { downloadCanvas } from '@/lib/view-utils';
 
 type ActiveModel = ModelInfo & { name: string; bytes: number };
 const count = new Intl.NumberFormat('id-ID');
@@ -22,10 +21,7 @@ const views: { id: View; label: string; short: string }[] = [
   { id: 'side', label: 'Samping', short: 'S' },
 ];
 
-export default function Viewer({ slot = 'A', comparison = false, active = true, onActivate, panelHost, registerEngine, onModel, onCompareCapture }: {
-  slot?: 'A'|'B'; comparison?: boolean; active?: boolean; onActivate?: () => void; panelHost?: HTMLElement | null;
-  registerEngine?: (engine: ViewerEngine | null) => void; onModel?: (model: ActiveModel | null) => void; onCompareCapture?: () => Promise<void>;
-}) {
+export default function Viewer() {
   const mount = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const engine = useRef<ViewerEngine | null>(null);
@@ -69,17 +65,15 @@ export default function Viewer({ slot = 'A', comparison = false, active = true, 
           setFatal('Koneksi grafis terputus. Muat ulang halaman untuk memulai viewer kembali.');
         });
         engine.current = instance;
-        registerEngine?.(instance);
-        instance.onSelection = setSelection;
+                instance.onSelection = setSelection;
         instance.onMeasurements = (items, hasStart) => { setMeasurements(items); setPending(hasStart); };
         setReady(true);
       } catch {
         setFatal('WebGL tidak tersedia. Gunakan browser modern dengan akselerasi hardware aktif.');
       }
     }).catch(() => { if (!cancelled) setFatal('Viewer gagal dimuat. Muat ulang halaman dan coba kembali.'); });
-    return () => { cancelled = true; sequence.current++; abortController.current?.abort(); registerEngine?.(null); instance?.dispose(); engine.current = null; };
-  }, [registerEngine]);
-  useEffect(() => { onModel?.(model); }, [model, onModel]);
+    return () => { cancelled = true; sequence.current++; abortController.current?.abort(); instance?.dispose(); engine.current = null; };
+  }, []);
 
   const loadFile = useCallback(async (file: File, sourceUnit: InputUnit = inputUnit) => {
     if (!engine.current || !ready) return;
@@ -143,7 +137,6 @@ export default function Viewer({ slot = 'A', comparison = false, active = true, 
   const visibleCount = model?.objects.filter(object => object.visible).length ?? 0;
   const cancelLoad = () => { sequence.current++; abortController.current?.abort(); setBusy(false); };
   const capture = async () => {
-    if (onCompareCapture) { await onCompareCapture(); return; }
     try {
       const canvas = await engine.current?.capture();
       if (!canvas) return;
@@ -174,9 +167,8 @@ export default function Viewer({ slot = 'A', comparison = false, active = true, 
   );
 
   return (
-    <div className={`app-shell ${comparison ? 'comparison-viewer' : ''} ${active ? 'viewer-active' : 'viewer-inactive'}`} data-slot={slot} onPointerDownCapture={onActivate} onFocusCapture={onActivate}>
+    <div className="app-shell">
       <header className="app-header">
-        {comparison && <button className={`slot-label ${active ? 'slot-active' : ''}`} aria-pressed={active} onClick={onActivate}>Model {slot}{active ? ' · aktif' : ' · pilih'}</button>}
         <a className="brand" href="/" aria-label="Forma beranda"><span className="brand-symbol"><Box size={23} strokeWidth={1.6} /></span><span>forma<span className="brand-period">.</span></span></a>
         <span className="header-divider" /><div className="product-name">3D Viewer <span className="version-badge">BETA</span></div>
         <div className="header-right"><span className="local-label"><ShieldCheck size={15} /> Diproses di perangkat Anda</span><button className="button button-primary header-upload" disabled={!ready || busy} onClick={() => input.current?.click()}><Upload size={16} /> Upload model</button></div>
@@ -188,7 +180,7 @@ export default function Viewer({ slot = 'A', comparison = false, active = true, 
           onDragEnter={event => { event.preventDefault(); if (event.dataTransfer.types.includes('Files')) { dragDepth.current++; setDragging(true); } }}
           onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = ready && !busy ? 'copy' : 'none'; }}
           onDragLeave={event => { event.preventDefault(); dragDepth.current = Math.max(0, dragDepth.current - 1); if (!dragDepth.current) setDragging(false); }}
-          onDrop={event => { event.preventDefault(); onActivate?.(); dragDepth.current = 0; setDragging(false); if (!ready || busy) return; if (event.dataTransfer.files.length !== 1) { setError('Pilih satu file model setiap kali upload.'); return; } void loadFile(event.dataTransfer.files[0]); }}>
+          onDrop={event => { event.preventDefault(); dragDepth.current = 0; setDragging(false); if (!ready || busy) return; if (event.dataTransfer.files.length !== 1) { setError('Pilih satu file model setiap kali upload.'); return; } void loadFile(event.dataTransfer.files[0]); }}>
 
           <div className="viewport-heading"><span className="workspace-icon"><Box size={16} /></span><div><h1>Ruang model</h1><p>{model ? model.name : 'Bawa ide Anda ke dalam dimensi baru'}</p></div></div>
           <button className="icon-button panel-toggle" aria-label={panelOpen ? 'Tutup panel model' : 'Buka panel model'} aria-expanded={panelOpen} onClick={() => setPanelOpen(!panelOpen)}>{panelOpen ? <PanelRightClose size={19} /> : <PanelRightOpen size={19} />}</button>
@@ -219,7 +211,7 @@ export default function Viewer({ slot = 'A', comparison = false, active = true, 
           </div><span className="viewport-tag">{wireframe ? 'WIREFRAME' : 'SOLID VIEW'}</span></div>
         </section>
 
-        {comparison ? (active && panelHost ? createPortal(sidebar, panelHost) : null) : sidebar}
+        {sidebar}
       </main>
 
       <footer className="app-footer"><div className="interaction-hints"><span><MousePointer2 size={13} /><b>Putar</b> Klik kiri + geser</span><span><Move size={13} /><b>Geser</b> Klik kanan + geser</span><span><ZoomIn size={13} /><b>Zoom</b> Scroll</span></div><div className="status"><span className={`status-dot ${busy ? 'working' : fatal ? 'failed' : ''}`} /><span>{fatal ? 'Viewer tidak tersedia' : busy ? 'Memproses model' : model ? `${visibleCount}/${model.objects.length} objek terlihat` : ready ? 'Siap menjelajah' : 'Memuat viewer'}</span><span className="footer-separator" /><span>Three.js</span></div></footer>

@@ -26,8 +26,8 @@ test('validasi ekstensi, file kosong, dan ukuran maksimum', () => {
 });
 
 test('kedua model pengguna dapat dibaca dan dipusatkan dengan sumbu Z tegak', () => {
-  for (const name of ['spiral_book_stand_A1.3mf', 'spiral_book_stand_A1_stackable.3mf']) {
-    const { root, info } = parseModel(arrayBuffer(readFileSync(new URL(`../${name}`, import.meta.url))));
+  for (const name of ['spiral_book_stand_A1.3mf', 'spiral_book_stand_A1_3arch_link.3mf']) {
+    const { root, info } = parseModel(arrayBuffer(readFileSync(new URL(`../public/models/${name}`, import.meta.url))));
     assert.ok(info.objects.length > 0);
     assert.ok(info.triangles > 0);
     assert.ok(info.dimensions.every(value => Number.isFinite(value) && value > 0));

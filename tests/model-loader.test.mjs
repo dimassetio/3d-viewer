@@ -20,7 +20,7 @@ class WorkerAdapter {
 globalThis.Worker = WorkerAdapter;
 
 test('async file loader reconstructs worker output and releases its worker', async () => {
-  const file = new File([readFileSync(new URL('../spiral_book_stand_A1.3mf',import.meta.url))], 'sample.3mf');
+  const file = new File([readFileSync(new URL('../public/models/spiral_book_stand_A1.3mf',import.meta.url))], 'sample.3mf');
   const phases = [];
   const loaded = await loadLocalModel(file,'mm',phase=>phases.push(phase),new AbortController().signal);
   try {

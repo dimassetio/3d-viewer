@@ -4,7 +4,6 @@ import { JSDOM } from 'jsdom';
 import * as THREE from 'three';
 import { ViewerEngine } from '../src/lib/viewer-engine.ts';
 import { normalizeModel } from '../src/lib/model.ts';
-import { combinedBounds } from '../src/lib/comparison.ts';
 import { createCanvas } from '@napi-rs/canvas';
 
 const dom = new JSDOM('<!doctype html><body></body>');
@@ -35,23 +34,6 @@ function pointer(canvas, type, x, y) {
   Object.defineProperties(event, { pointerId:{value:1}, isPrimary:{value:true}, pointerType:{value:'mouse'} });
   canvas.dispatchEvent(event);
 }
-
-test('real controls synchronize cameras without recursion; independent cameras stay independent', () => {
-  const { engine:a } = makeEngine(), { engine:b } = makeEngine();
-  try {
-    a.install(model()); b.install(model(10));
-    let calls = 0;
-    a.onCameraChange = state => { assert.ok(++calls < 10); b.applyCamera(state); };
-    b.onCameraChange = state => { assert.ok(++calls < 10); a.applyCamera(state); };
-    a.fit('front',combinedBounds([a.getBounds(),b.getBounds()]));
-    const left = a.cameraState(), right = b.cameraState();
-    left.position.forEach((value,index)=>assert.ok(Math.abs(value-right.position[index])<1e-6));
-    assert.ok(calls > 0 && calls < 10);
-    a.onCameraChange = null; b.onCameraChange = null;
-    const previous = b.cameraState(); a.fit('side');
-    assert.deepEqual(b.cameraState(), previous);
-  } finally { a.dispose(); b.dispose(); }
-});
 
 test('picking ignores hidden meshes and drag gestures; focus restores hidden selection', () => {
   const { engine, canvas } = makeEngine();

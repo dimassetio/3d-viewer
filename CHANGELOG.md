@@ -1,5 +1,24 @@
 # Perubahan
 
+## 1.5.1 — Fitur perbandingan dihapus
+
+- Mode "Bandingkan dua model" (slot A/B terpisah, kamera tersinkronisasi, PNG gabungan) dihapus; kebutuhan dua model dalam satu ruang kini dilayani mode "Rakit dua model".
+- Kode pendukung (sinkronisasi kamera, komposisi PNG gabungan, gaya CSS) dan tes terkait ikut dihapus; `comparison.ts` diganti nama menjadi `view-utils.ts`.
+
+Validasi: TypeScript dan 34 tes offline.
+
+## 1.5.0 — Ruang rakit
+
+- Mode "Rakit dua model": dua model dalam satu scene dengan kamera bersama; model A dan B diberi warna dasar berbeda.
+- Geser dan putar model terpilih dengan gizmo, dengan langkah gerak opsional (1/5/10 mm dan 15°).
+- Pilih bidang sambung pada tiap model (bidang datar dideteksi otomatis, titik tengahnya dipakai sebagai jangkar). "Tempelkan" menyatukan kedua bidang dengan rotasi terkecil; "Lepaskan" menggeser model menjauh sepanjang normal bidang.
+- Status Menempel/Terpisah dengan jarak jangkar; tidak ada deteksi tabrakan antar-geometri, simulasi ini visual.
+- Tombol "Muat 2 unit sambung contoh" membuka `spiral_book_stand_A1_3arch_link.3mf` pada A dan B.
+- Tes membuktikan bahwa dua unit sambung bertemu pada jarak rantai rancangan (0,5 mm) dengan pin berhenti 0,6 mm sebelum dasar soket.
+- Tes membaca model dari `public/models/` sehingga repositori mandiri.
+
+Validasi: TypeScript, tes offline, dan uji manual di browser (muat contoh, pilih bidang, tempel, lepas).
+
 ## 1.4.1 — Audit setelah empat rilis
 
 - Reset warna memproses material objek terkait tanpa mengulang seluruh model, sehingga reset semua warna tidak lagi melakukan pemindaian kuadratik.

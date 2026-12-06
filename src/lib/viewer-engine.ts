@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { ModelSession, type SelectionInfo } from './model-session.ts';
 import { defaultSection, sectionPlane, makeMeasurement, formatLength, type Section, type Unit, type Measurement } from './inspection.ts';
 import { parseModel, disposeObject, type ModelInfo, type View } from './model.ts';
-import { fitDistance, type CameraState } from './comparison.ts';
+import { fitDistance, type CameraState } from './view-utils.ts';
 export { parseModel, validateFile, disposeObject } from './model.ts';
 export type { ModelInfo, View, ObjectInfo } from './model.ts';
 
@@ -35,9 +35,6 @@ export class ViewerEngine {
   private plane: THREE.Plane | null = null;
   private unit: Unit = 'mm';
   private measurementId = 0;
-  onCameraChange: ((camera: CameraState) => void) | null = null;
-  private applyingCamera = false;
-  private controlsChanged = () => { if (!this.applyingCamera) this.onCameraChange?.(this.cameraState()); };
   private pointerDown = (event: PointerEvent) => {
     if (event.button === 0 && event.isPrimary) this.pointerStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
     else this.pointerStart = null;
@@ -77,7 +74,6 @@ export class ViewerEngine {
     this.renderer.domElement.setAttribute('role', 'img');
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
-    this.controls.addEventListener('change', this.controlsChanged);
     this.renderer.domElement.addEventListener('pointerdown', this.pointerDown);
     this.renderer.domElement.addEventListener('pointerup', this.pointerUp);
     this.renderer.domElement.addEventListener('pointercancel', this.pointerCancel);
@@ -158,19 +154,7 @@ export class ViewerEngine {
   }
 
   cameraState(): CameraState { return { position: this.camera.position.toArray(), target: this.controls.target.toArray(), near: this.camera.near, far: this.camera.far, minDistance: this.controls.minDistance, maxDistance: this.controls.maxDistance }; }
-  applyCamera(state: CameraState) {
-    this.applyingCamera = true;
-    const damping = this.controls.enableDamping;
-    this.controls.enableDamping = false; this.controls.update();
-    this.camera.position.fromArray(state.position); this.controls.target.fromArray(state.target);
-    this.camera.near = state.near; this.camera.far = state.far;
-    this.controls.minDistance = state.minDistance; this.controls.maxDistance = state.maxDistance;
-    this.camera.updateProjectionMatrix(); this.controls.update();
-    this.controls.enableDamping = damping;
-    this.applyingCamera = false;
-  }
   getBounds() { return this.model ? this.bounds.clone() : null; }
-  getAspect() { return this.camera.aspect; }
 
   setGrid(visible: boolean) { this.grid.visible = visible; }
   setExploded(amount: number) {
@@ -260,7 +244,6 @@ export class ViewerEngine {
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
     this.controls.dispose();
-    this.controls.removeEventListener('change', this.controlsChanged);
     this.renderer.domElement.removeEventListener('pointerdown', this.pointerDown);
     this.renderer.domElement.removeEventListener('pointerup', this.pointerUp);
     this.renderer.domElement.removeEventListener('pointercancel', this.pointerCancel);

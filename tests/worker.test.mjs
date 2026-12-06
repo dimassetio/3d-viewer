@@ -8,7 +8,7 @@ import { zipSync, strToU8 } from 'fflate';
 test('real worker parses user 3MF and serializes round-trip without browser DOM', async () => {
   const worker = new Worker(new URL('./worker-harness.mjs', import.meta.url));
   try {
-    const bytes = readFileSync(new URL('../spiral_book_stand_A1.3mf', import.meta.url));
+    const bytes = readFileSync(new URL('../public/models/spiral_book_stand_A1.3mf', import.meta.url));
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
     const result = await new Promise((resolve, reject) => {
       worker.on('message', message => { if (message.error) reject(new Error(message.error)); if (message.result) resolve(message.result); });

@@ -1,15 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { combinedBounds, fitDistance } from '../src/lib/comparison.ts';
+import { fitDistance } from '../src/lib/view-utils.ts';
 import { ModelSession } from '../src/lib/model-session.ts';
 
-test('common framing fits both physical sizes without scaling either model', () => {
+test('framing distance keeps physical scale: projected sizes keep their ratio', () => {
   const small = new THREE.Box3(new THREE.Vector3(-5,0,-5), new THREE.Vector3(5,10,5));
   const large = new THREE.Box3(new THREE.Vector3(-50,0,-50), new THREE.Vector3(50,100,50));
-  const common = combinedBounds([small, large, null]);
-  assert.deepEqual(common.min.toArray(), [-50,0,-50]);
-  assert.deepEqual(common.max.toArray(), [50,100,50]);
+  const common = large;
   assert.ok(fitDistance(common, .5) > fitDistance(common, 2));
   assert.deepEqual(small.getSize(new THREE.Vector3()).toArray(), [10,10,10]);
   const distance = fitDistance(common, 1);
