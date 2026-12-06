@@ -99,3 +99,29 @@ test('two link units snap together at the designed chain pitch with the pin insi
   const floor = floorB.point.clone().sub(ringB.point).add(ringA.point);
   near(floor.sub(tipA.point).dot(axis), .6, .15);
 });
+
+test('auto joint finds the unit ends, rejects curved-surface facets, and chains at the designed pitch', async () => {
+  const { flatFaces, minJointArea } = await import('../src/lib/assembly.ts');
+  const bytes = readFileSync(new URL('../public/models/spiral_book_stand_A1_3arch_link.3mf', import.meta.url));
+  const parse = () => parseModel(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)).root;
+  const wrap = (x) => { const group = new THREE.Group(); group.add(parse()); group.position.x = x; group.updateMatrixWorld(true); return group; };
+  const meshOf = group => { let mesh; group.traverse(object => { if (object instanceof THREE.Mesh) mesh = object; }); return mesh; };
+  const A = wrap(-150), B = wrap(150);
+  const ends = group => {
+    const mesh = meshOf(group), faces = flatFaces(mesh, minJointArea(mesh));
+    const first = faces[0], second = faces.find(face => face.normal.dot(first.normal) < -.98);
+    return { first, second, mesh, faces };
+  };
+  const ea = ends(A), eb = ends(B);
+  assert.ok(ea.first && ea.second && eb.first && eb.second);
+  assert.ok(ea.first.area > ea.second.area, 'pin-side ring is the larger face');
+  // a facet of the curved tube must fall under the joint-size threshold
+  const mesh = meshOf(A), threshold = minJointArea(mesh);
+  let small = 0, tried = 0;
+  for (let face = 0; face < faceCount(mesh) && tried < 200; face += 97, tried++) { const result = planarFace(mesh, face); if (result && result.area < threshold) small++; }
+  assert.ok(small > tried * .8, `${small}/${tried} facets are below ${threshold}`);
+  const pose = alignedPose(B, eb.second, ea.first);
+  B.position.copy(pose.position); B.quaternion.copy(pose.quaternion); B.updateMatrixWorld(true);
+  const pitch = new THREE.Vector3(117.677, .089, -151.023);
+  assert.ok(B.position.clone().sub(A.position).distanceTo(pitch) < .5);
+});

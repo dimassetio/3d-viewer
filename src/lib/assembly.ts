@@ -2,6 +2,7 @@ import * as THREE from 'three';
 
 /** A flat face picked on a model, expressed in world space. */
 export type Anchor = { point: THREE.Vector3; normal: THREE.Vector3; area?: number };
+export type FlatFace = Anchor & { area: number; faces: number[] };
 export type AttachStatus = { state: 'none' | 'apart' | 'attached'; distance: number; angle: number };
 
 export const ATTACH_DISTANCE = .6;
@@ -58,7 +59,7 @@ function topology(geometry: THREE.BufferGeometry): Topology | null {
  * The anchor is the area-weighted centroid of that region (the centre of a ring face).
  * `area` is the region's surface area in model units squared.
  */
-export function planarFace(mesh: THREE.Mesh, faceIndex: number): Anchor | null {
+export function planarFace(mesh: THREE.Mesh, faceIndex: number): FlatFace | null {
   const topo = topology(mesh.geometry);
   if (!topo || faceIndex < 0 || faceIndex >= topo.areas.length || !topo.areas[faceIndex]) return null;
   const { welded, edges, normals, areas, centers, corners, span } = topo;
@@ -99,7 +100,29 @@ export function planarFace(mesh: THREE.Mesh, faceIndex: number): Anchor | null {
   const scale = mesh.matrixWorld.getMaxScaleOnAxis();
   const point = sum.divideScalar(area).applyMatrix4(mesh.matrixWorld);
   const normal = seed.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld)).normalize();
-  return { point, normal, area: area * scale * scale };
+  return { point, normal, area: area * scale * scale, faces: [...region] };
+}
+
+/** Smallest flat region worth treating as a joint face; smaller ones are facets of a curved surface. */
+export function minJointArea(mesh: THREE.Mesh) {
+  const box = mesh.geometry.boundingBox ?? new THREE.Box3().setFromBufferAttribute(mesh.geometry.getAttribute('position') as THREE.BufferAttribute);
+  const span = box.getSize(new THREE.Vector3()).length() * mesh.matrixWorld.getMaxScaleOnAxis();
+  return span * span * 1.5e-4;
+}
+
+/** All flat regions of a mesh at least `minArea` large, biggest first. */
+export function flatFaces(mesh: THREE.Mesh, minArea: number): FlatFace[] {
+  const topo = topology(mesh.geometry);
+  if (!topo) return [];
+  const seen = new Set<number>(), found: FlatFace[] = [];
+  for (let face = 0; face < topo.areas.length; face++) {
+    if (seen.has(face) || !topo.areas[face]) continue;
+    const result = planarFace(mesh, face);
+    if (!result) continue;
+    for (const member of result.faces) seen.add(member);
+    if (result.area >= minArea) found.push(result);
+  }
+  return found.sort((a, b) => b.area - a.area);
 }
 
 /**

@@ -1,5 +1,13 @@
 # Perubahan
 
+## 1.5.2 — Pemilihan bidang sambung lebih aman
+
+- Bidang kecil pada permukaan melengkung ditolak sebagai bidang sambung, sehingga "Tempelkan" tidak lagi menyatukan dua titik di tengah tabung.
+- Bidang yang akan dipilih disorot saat kursor bergerak; abu-abu berarti terlalu kecil.
+- "Cari sambungan otomatis" menandai ujung datar unit sambung (pangkal pin di A, mulut soket di B).
+- "Tempelkan" menyisakan celah 0,05 mm agar bidang yang berimpit tidak dianggap tabrakan oleh mode tabrakan.
+- Tes engine: pin duduk di soket tanpa tabrakan, lalu "Lepaskan" menjauhkan tepat 60 mm.
+
 ## 1.5.1 — Fitur perbandingan dihapus
 
 - Mode "Bandingkan dua model" (slot A/B terpisah, kamera tersinkronisasi, PNG gabungan) dihapus; kebutuhan dua model dalam satu ruang kini dilayani mode "Rakit dua model".

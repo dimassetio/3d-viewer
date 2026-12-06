@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { MeshBVH } from 'three-mesh-bvh';
 import { disposeObject, type ModelInfo } from './model.ts';
 import { fitDistance } from './view-utils.ts';
-import { alignedPose, attachStatus, planarFace, separatedPose, type Anchor, type AttachStatus } from './assembly.ts';
+import { alignedPose, attachStatus, flatFaces, minJointArea, planarFace, separatedPose, type Anchor, type AttachStatus } from './assembly.ts';
 
 export type Slot = 'A' | 'B';
 export type TransformMode = 'translate' | 'rotate';
@@ -14,14 +15,17 @@ export type AssemblyState = {
   selected: Slot | null;
   picking: Slot | null;
   status: AttachStatus;
+  collision: boolean;
+  colliding: boolean;
 };
 
-type Item = { wrapper: THREE.Group; model: THREE.Group; info: ModelInfo; name: string; anchor: { point: THREE.Vector3; normal: THREE.Vector3 } | null; marker: THREE.Group | null };
+type Item = { wrapper: THREE.Group; model: THREE.Group; info: ModelInfo; name: string; anchor: { point: THREE.Vector3; normal: THREE.Vector3 } | null; marker: THREE.Group | null; bvhs: { mesh: THREE.Mesh; bvh: MeshBVH }[] };
 type Pose = { position: THREE.Vector3; quaternion: THREE.Quaternion };
 
 const SLOTS: Slot[] = ['A', 'B'];
 const COLORS: Record<Slot, number> = { A: 0x6fb2ff, B: 0xffa95c };
 const GAP = 30;
+const SEAT_GAP = .05;
 
 /** One scene that holds two independently movable models for fit and joint simulation. */
 export class AssemblyEngine {
@@ -37,6 +41,9 @@ export class AssemblyEngine {
   private selectionBox = new THREE.BoxHelper(new THREE.Group(), 0xb6ef78);
   private raycaster = new THREE.Raycaster();
   private pointerStart: { x: number; y: number; id: number } | null = null;
+  private collision = true;
+  private colliding = false;
+  private lastValid: Pose | null = null;
   private tween: { slot: Slot; target: Pose } | null = null;
   private observer: ResizeObserver;
   private frame = 0;
@@ -44,6 +51,8 @@ export class AssemblyEngine {
   private container: HTMLElement;
   private lost: (event: Event) => void;
   onState: ((state: AssemblyState) => void) | null = null;
+  onNotice: ((message: string) => void) | null = null;
+  private hover: THREE.Mesh | null = null;
 
   constructor(container: HTMLElement, onContextLost: () => void, rendererFactory: () => THREE.WebGLRenderer = () => new THREE.WebGLRenderer({ antialias: true, alpha: true })) {
     this.container = container;
@@ -73,6 +82,7 @@ export class AssemblyEngine {
     dom.addEventListener('pointerdown', this.pointerDown);
     dom.addEventListener('pointerup', this.pointerUp);
     dom.addEventListener('pointercancel', this.pointerCancel);
+    dom.addEventListener('pointermove', this.pointerMove);
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(container);
     this.resize();
@@ -88,7 +98,36 @@ export class AssemblyEngine {
     animate();
   }
 
-  private changed = () => { this.refreshSelectionBox(); this.emit(); };
+  private changed = () => {
+    const slot = this.selected, item = slot ? this.items.get(slot) : null;
+    if (slot && item && this.collision && this.items.size === 2) {
+      item.wrapper.updateMatrixWorld(true);
+      const hit = this.overlaps(slot);
+      if (hit && this.lastValid && !this.colliding) {
+        item.wrapper.position.copy(this.lastValid.position);
+        item.wrapper.quaternion.copy(this.lastValid.quaternion);
+        item.wrapper.updateMatrixWorld(true);
+      } else {
+        this.colliding = hit;
+        this.lastValid = { position: item.wrapper.position.clone(), quaternion: item.wrapper.quaternion.clone() };
+      }
+    }
+    this.refreshSelectionBox(); this.emit();
+  };
+
+  /** True when the meshes of `slot` pass through the meshes of the other model. */
+  private overlaps(slot: Slot): boolean {
+    const a = this.items.get(slot), b = this.items.get(slot === 'A' ? 'B' : 'A');
+    if (!a || !b) return false;
+    a.wrapper.updateMatrixWorld(true); b.wrapper.updateMatrixWorld(true);
+    const toB = new THREE.Matrix4();
+    for (const x of a.bvhs) for (const y of b.bvhs) {
+      toB.copy(y.mesh.matrixWorld).invert().multiply(x.mesh.matrixWorld);
+      if (y.bvh.intersectsGeometry(x.mesh.geometry, toB)) return true;
+    }
+    return false;
+  }
+  setCollision(on: boolean) { this.collision = on; this.colliding = on && this.items.size === 2 && !!this.selected && this.overlaps(this.selected); this.emit(); }
   private pointerDown = (event: PointerEvent) => {
     // A press on a gizmo handle belongs to the transform controls, not to selection.
     this.pointerStart = event.button === 0 && event.isPrimary && !(this.transform.dragging || this.transform.axis) ? { x: event.clientX, y: event.clientY, id: event.pointerId } : null;
@@ -108,13 +147,44 @@ export class AssemblyEngine {
       if (!first || !(first.hit.object instanceof THREE.Mesh) || first.hit.faceIndex == null) return;
       const anchor = planarFace(first.hit.object, first.hit.faceIndex);
       if (!anchor) return;
+      if (anchor.area < minJointArea(first.hit.object)) { this.onNotice?.('Bidang terlalu kecil untuk titik sambung. Pilih bidang datar yang lebih besar, misalnya cincin di ujung unit, atau pakai "Cari sambungan otomatis".'); return; }
       this.setAnchor(this.picking, anchor);
+      this.clearHover();
       this.picking = null;
       this.select(first.slot);
       return;
     }
     this.select(first ? first.slot : null);
   };
+
+  private pointerMove = (event: PointerEvent) => {
+    if (!this.picking || event.buttons) { if (!this.picking) this.clearHover(); return; }
+    const item = this.items.get(this.picking);
+    if (!item) return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.camera.updateMatrixWorld(true); item.wrapper.updateMatrixWorld(true);
+    this.raycaster.setFromCamera(new THREE.Vector2((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1), this.camera);
+    const hit = this.raycaster.intersectObject(item.wrapper, true)[0];
+    if (!hit || !(hit.object instanceof THREE.Mesh) || hit.faceIndex == null) { this.clearHover(); return; }
+    const face = planarFace(hit.object, hit.faceIndex);
+    if (!face) { this.clearHover(); return; }
+    this.showHover(hit.object, face.faces, face.area >= minJointArea(hit.object) ? COLORS[this.picking] : 0x8a94a3);
+  };
+  private showHover(mesh: THREE.Mesh, faces: number[], color: number) {
+    this.clearHover();
+    const position = mesh.geometry.getAttribute('position'), index = mesh.geometry.index;
+    const points: number[] = [];
+    const v = new THREE.Vector3();
+    for (const face of faces) for (let k = 0; k < 3; k++) { v.fromBufferAttribute(position, index ? index.getX(face * 3 + k) : face * 3 + k).applyMatrix4(mesh.matrixWorld); points.push(v.x, v.y, v.z); }
+    const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    const overlay = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: .65, side: THREE.DoubleSide, depthTest: false }));
+    overlay.renderOrder = 15; overlay.matrixAutoUpdate = false;
+    this.scene.add(overlay); this.hover = overlay;
+  }
+  private clearHover() {
+    if (!this.hover) return;
+    this.scene.remove(this.hover); this.hover.geometry.dispose(); (this.hover.material as THREE.Material).dispose(); this.hover = null;
+  }
 
   private resize() {
     const width = Math.max(this.container.clientWidth, 1), height = Math.max(this.container.clientHeight, 1);
@@ -127,7 +197,7 @@ export class AssemblyEngine {
       loaded: { A: this.items.has('A'), B: this.items.has('B') },
       names: { A: this.items.get('A')?.name ?? '', B: this.items.get('B')?.name ?? '' },
       anchors: { A: !!this.items.get('A')?.anchor, B: !!this.items.get('B')?.anchor },
-      selected: this.selected, picking: this.picking, status: attachStatus(a, b),
+      selected: this.selected, picking: this.picking, status: attachStatus(a, b), collision: this.collision, colliding: this.collision && this.colliding,
     };
   }
   private emit() { this.onState?.(this.state()); }
@@ -147,7 +217,9 @@ export class AssemblyEngine {
     const wrapper = new THREE.Group();
     wrapper.add(root);
     this.scene.add(wrapper);
-    this.items.set(slot, { wrapper, model: root, info, name, anchor: null, marker: null });
+    const bvhs: Item['bvhs'] = [];
+    root.traverse(object => { if (object instanceof THREE.Mesh) bvhs.push({ mesh: object, bvh: new MeshBVH(object.geometry) }); });
+    this.items.set(slot, { wrapper, model: root, info, name, anchor: null, marker: null, bvhs });
     this.layout(slot);
     this.select(slot);
     this.fit();
@@ -174,12 +246,15 @@ export class AssemblyEngine {
     item.wrapper.updateMatrixWorld(true);
     this.refreshSelectionBox();
   }
-  resetPositions() { this.tween = null; for (const slot of this.items.keys()) this.layout(slot); this.fit(); this.emit(); }
+  resetPositions() { this.tween = null; for (const slot of this.items.keys()) this.layout(slot); this.select(this.selected, false); this.fit(); this.emit(); }
 
   select(slot: Slot | null, notify = true) {
     this.selected = slot && this.items.has(slot) ? slot : null;
     if (this.selected) { this.transform.attach(this.items.get(this.selected)!.wrapper); (this.selectionBox.material as THREE.LineBasicMaterial).color.setHex(COLORS[this.selected]); }
     else this.transform.detach();
+    const w = this.selected ? this.items.get(this.selected)?.wrapper : null;
+    this.lastValid = w ? { position: w.position.clone(), quaternion: w.quaternion.clone() } : null;
+    this.colliding = !!this.selected && this.items.size === 2 && this.overlaps(this.selected);
     this.refreshSelectionBox();
     if (notify) this.emit();
   }
@@ -196,7 +271,7 @@ export class AssemblyEngine {
   setGrid(visible: boolean) { this.grid.visible = visible; }
 
   // --- joint faces ---------------------------------------------------------
-  startPicking(slot: Slot | null) { this.picking = slot && this.items.has(slot) ? slot : null; this.emit(); }
+  startPicking(slot: Slot | null) { this.picking = slot && this.items.has(slot) ? slot : null; if (!this.picking) this.clearHover(); this.emit(); }
   private setAnchor(slot: Slot, world: Anchor) {
     const item = this.items.get(slot)!;
     item.wrapper.updateMatrixWorld(true);
@@ -213,6 +288,31 @@ export class AssemblyEngine {
     marker.add(arrow, dot); item.wrapper.add(marker); item.marker = marker;
     this.emit();
   }
+  /**
+   * Heuristic for chainable units: the two largest flat faces of a model that face away from each other
+   * are its ends. The larger one (pin side) goes on A, the other (socket side) on B.
+   */
+  autoJoint(): boolean {
+    const a = this.items.get('A'), b = this.items.get('B');
+    if (!a || !b) return false;
+    const ends = (item: Item) => {
+      let mesh: THREE.Mesh | null = null;
+      item.model.traverse(object => { if (!mesh && object instanceof THREE.Mesh) mesh = object; });
+      if (!mesh) return null;
+      item.wrapper.updateMatrixWorld(true);
+      const faces = flatFaces(mesh, minJointArea(mesh));
+      const first = faces[0];
+      if (!first) return null;
+      const second = faces.find(face => face.normal.dot(first.normal) < -.98);
+      return second ? { first, second } : null;
+    };
+    const ea = ends(a), eb = ends(b);
+    if (!ea || !eb) { this.onNotice?.('Tidak ditemukan dua ujung datar yang berlawanan pada kedua model. Pilih bidang sambung secara manual.'); return false; }
+    this.setAnchor('A', ea.first);
+    this.setAnchor('B', eb.second);
+    return true;
+  }
+
   clearAnchor(slot: Slot) {
     const item = this.items.get(slot);
     if (!item) return;
@@ -241,7 +341,10 @@ export class AssemblyEngine {
     const m = this.worldAnchor(moving), f = this.worldAnchor(fixedSlot);
     const item = this.items.get(moving);
     if (!m || !f || !item) return false;
-    this.animate(moving, alignedPose(item.wrapper, m, f));
+    // Leave a hair of air between the faces: exactly coplanar faces would count as a collision.
+    const pose = alignedPose(item.wrapper, m, f);
+    pose.position.addScaledVector(f.normal, SEAT_GAP);
+    this.animate(moving, pose);
     return true;
   }
   /** Slides `moving` away from the joint along the other model's face normal. */
@@ -267,7 +370,7 @@ export class AssemblyEngine {
     item.wrapper.position.lerp(target.position, .22);
     item.wrapper.quaternion.slerp(target.quaternion, .22);
     const done = item.wrapper.position.distanceTo(target.position) < .005 && item.wrapper.quaternion.angleTo(target.quaternion) < 1e-4;
-    if (done) { item.wrapper.position.copy(target.position); item.wrapper.quaternion.copy(target.quaternion); this.tween = null; }
+    if (done) { item.wrapper.position.copy(target.position); item.wrapper.quaternion.copy(target.quaternion); this.tween = null; this.select(this.selected, false); }
     item.wrapper.updateMatrixWorld(true);
     this.refreshSelectionBox();
     if (done || Math.random() < .3) this.emit();
@@ -307,6 +410,8 @@ export class AssemblyEngine {
     dom.removeEventListener('pointerdown', this.pointerDown);
     dom.removeEventListener('pointerup', this.pointerUp);
     dom.removeEventListener('pointercancel', this.pointerCancel);
+    dom.removeEventListener('pointermove', this.pointerMove);
+    this.clearHover();
     dom.removeEventListener('webglcontextlost', this.lost);
     this.transform.removeEventListener('objectChange', this.changed);
     this.transform.detach(); this.transform.dispose();

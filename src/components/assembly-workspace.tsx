@@ -7,7 +7,7 @@ import { downloadCanvas } from '@/lib/view-utils';
 
 const SLOTS: Slot[] = ['A', 'B'];
 const EXAMPLE = '/models/spiral_book_stand_A1_3arch_link.3mf';
-const empty: AssemblyState = { loaded: { A: false, B: false }, names: { A: '', B: '' }, anchors: { A: false, B: false }, selected: null, picking: null, status: { state: 'none', distance: 0, angle: 0 } };
+const empty: AssemblyState = { loaded: { A: false, B: false }, names: { A: '', B: '' }, anchors: { A: false, B: false }, selected: null, picking: null, status: { state: 'none', distance: 0, angle: 0 }, collision: true, colliding: false };
 const number = (value: number, digits = 1) => value.toLocaleString('id-ID', { maximumFractionDigits: digits });
 
 export default function AssemblyWorkspace() {
@@ -23,9 +23,8 @@ export default function AssemblyWorkspace() {
   const [phase, setPhase] = useState('');
   const [state, setState] = useState<AssemblyState>(empty);
   const [mode, setMode] = useState<TransformMode>('translate');
-  const [snap, setSnap] = useState(0);
   const [grid, setGrid] = useState(true);
-  const [distance, setDistance] = useState(60);
+  const distance = 60;
 
   useEffect(() => {
     let cancelled = false;
@@ -36,6 +35,7 @@ export default function AssemblyWorkspace() {
       try {
         instance = new AssemblyEngine(mount.current, () => { setReady(false); setFatal('Koneksi grafis terputus. Muat ulang halaman untuk memulai kembali.'); });
         instance.onState = setState;
+        instance.onNotice = setError;
         engine.current = instance;
         setReady(true);
       } catch { setFatal('WebGL tidak tersedia. Gunakan browser modern dengan akselerasi hardware aktif.'); }
@@ -123,21 +123,19 @@ export default function AssemblyWorkspace() {
           <button className={`button ${mode === 'translate' ? 'button-primary' : 'button-secondary'}`} aria-pressed={mode === 'translate'} disabled={!usable} onClick={() => { setMode('translate'); engine.current?.setMode('translate'); }}><Move3d size={15} />Geser</button>
           <button className={`button ${mode === 'rotate' ? 'button-primary' : 'button-secondary'}`} aria-pressed={mode === 'rotate'} disabled={!usable} onClick={() => { setMode('rotate'); engine.current?.setMode('rotate'); }}><Rotate3d size={15} />Putar</button>
         </div>
-        <label className="field-label" htmlFor="assembly-snap">Langkah gerak</label>
-        <select id="assembly-snap" value={snap} disabled={!usable} onChange={event => { const value = Number(event.target.value); setSnap(value); engine.current?.setSnap(value); }}>
-          <option value={0}>Bebas</option><option value={1}>1 mm · 15°</option><option value={5}>5 mm · 15°</option><option value={10}>10 mm · 15°</option>
-        </select>
-        <p className="helper-text">Klik model untuk memilihnya, lalu tarik panah atau cincin pada model. Putar kamera dengan klik kiri pada ruang kosong.</p>
+        <label className="check-row"><input type="checkbox" checked={state.collision} onChange={event => engine.current?.setCollision(event.target.checked)} /><span>Mode tabrakan <small>model tidak bisa saling menembus</small></span></label>
+        {state.collision && state.colliding && <p className="helper-text collision-note">Model saling bersentuhan. Geser menjauh untuk melepas.</p>}
       </section>
 
       <section className="sidebar-section">
         <div className="section-title"><h3>PASANG &amp; LEPAS</h3></div>
-        <p className="helper-text assembly-state-line">Status: <b className={`state-${status.state}`}>{label}</b>{status.state === 'apart' && status.angle > 2 && <> · selisih sudut {number(status.angle)}°</>}</p>
-        <button className="button button-primary full" disabled={!usable || !both || !state.anchors.A || !state.anchors.B} onClick={attach}><Link2 size={15} />Tempelkan Model {mover}</button>
-        <label className="field-label" htmlFor="assembly-distance">Jarak lepas: {distance} mm</label>
-        <input id="assembly-distance" className="full-range" type="range" min="10" max="200" step="5" value={distance} onChange={event => setDistance(Number(event.target.value))} />
-        <button className="button button-secondary full" disabled={!usable || !both} onClick={() => engine.current?.detach(mover, distance)}><Unlink2 size={15} />Lepaskan Model {mover}</button>
-        <p className="helper-text">Pilih bidang sambung pada kedua model, misalnya cincin di pangkal pin dan cincin di mulut soket. “Tempelkan” menyatukan kedua bidang itu sehingga pin masuk ke soket. Pemeriksaan tabrakan antar-geometri belum ada; simulasi ini visual.</p>
+        <p className="helper-text assembly-state-line">Status: <b className={`state-${status.state}`}>{label}</b></p>
+        <button className="button button-secondary full" disabled={!usable || !both} onClick={() => engine.current?.autoJoint()}><Crosshair size={15} />Cari sambungan otomatis</button>
+        <div className="assembly-row">
+          <button className="button button-primary" disabled={!usable || !both || !state.anchors.A || !state.anchors.B} onClick={attach}><Link2 size={15} />Tempelkan</button>
+          <button className="button button-secondary" disabled={!usable || !both} onClick={() => engine.current?.detach(mover, distance)}><Unlink2 size={15} />Lepaskan</button>
+        </div>
+        <p className="helper-text">Klik model untuk memilih, lalu tarik panah atau cincin. Untuk menempelkan, tandai bidang sambung di kedua model (bidang kecil pada permukaan melengkung ditolak) atau pakai pencarian otomatis untuk unit sambung.</p>
       </section>
     </aside>
   </div>;

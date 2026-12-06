@@ -217,3 +217,8 @@ dt { font-size: 12px; color: #8f9bab; } dd { margin: 0; color: #d1d9e5; font-siz
 .assembly-state-line b.state-apart { color: #ffb26b; }
 @media (max-width: 900px) { .assembly-panel { width: 270px; } }
 @media (max-width: 760px) { .assembly { flex-direction: column; } .assembly-stage { flex: none; height: 62dvh; min-height: 420px; } .assembly-panel { width: 100%; border-left: 0; border-top: 1px solid var(--line); overflow: visible; } .assembly-status { top: 70px; } }
+
+.check-row{display:flex;gap:.6rem;align-items:flex-start;margin-top:.75rem;cursor:pointer;font-size:.9rem}
+.check-row input{margin-top:.2rem;accent-color:#b6ef78}
+.check-row small{display:block;opacity:.65;font-size:.78rem}
+.collision-note{color:#ffa95c}
